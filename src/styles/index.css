@@ -1,0 +1,439 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 42%, #0e2240 0%, #050c18 82%);
+  color: #eaf3fc;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  touch-action: none;
+}
+
+.studio-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle at 50% 40%, #0e2240 0%, #06101f 75%, #040914 100%);
+  transition: background 0.35s ease;
+}
+
+.studio-root.is-light {
+  background: radial-gradient(circle at 50% 42%, #ffffff 0%, #edf3f9 75%, #e3ecf5 100%);
+}
+
+.canvas-stage {
+  position: absolute;
+  inset: 0;
+}
+
+/* Instant Branded Preloader */
+.zenvia-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 45%, #0e2444 0%, #06101f 80%);
+  opacity: 1;
+  transition: opacity 0.45s ease, visibility 0.45s ease;
+}
+
+.zenvia-loader.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.loader-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.loader-emblem {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  box-shadow: 0 10px 30px rgba(82, 191, 245, 0.25);
+}
+
+.loader-brand {
+  font-size: 1.4rem;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  color: #ffffff;
+  margin-left: 0.28em;
+}
+
+.loader-tag {
+  font-size: 0.72rem;
+  letter-spacing: 0.22em;
+  color: #8cc4eb;
+}
+
+.loader-bar {
+  width: 150px;
+  height: 3px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.loader-bar-fill {
+  width: 55%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #52bff5, #bfe8ff);
+  animation: loaderSlide 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes loaderSlide {
+  from {
+    transform: translateX(-25%);
+  }
+  to {
+    transform: translateX(105%);
+  }
+}
+
+/* Luxury Top Header */
+.studio-header {
+  position: absolute;
+  top: max(18px, env(safe-area-inset-top));
+  left: 24px;
+  right: 24px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.brand-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+}
+
+.brand-block {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.brand-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: #ffffff;
+}
+
+.brand-sub {
+  font-size: 0.73rem;
+  color: #9ab9d8;
+  letter-spacing: 0.05em;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.story-pill {
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: rgba(82, 191, 245, 0.14);
+  border: 1px solid rgba(110, 200, 255, 0.32);
+  backdrop-filter: blur(12px);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: #dff1ff;
+}
+
+.theme-toggle {
+  appearance: none;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(145, 198, 250, 0.26);
+  background: rgba(12, 26, 48, 0.65);
+  backdrop-filter: blur(12px);
+  color: #dcebfa;
+  font-size: 0.72rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.theme-toggle:hover {
+  background: rgba(82, 191, 245, 0.22);
+  border-color: rgba(110, 200, 255, 0.48);
+}
+
+.hint-pill {
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: rgba(12, 26, 48, 0.62);
+  border: 1px solid rgba(130, 185, 240, 0.2);
+  backdrop-filter: blur(12px);
+  font-size: 0.72rem;
+  color: #b7d2eb;
+  pointer-events: none;
+}
+
+.studio-root.is-light .brand-title {
+  color: #0b223d;
+}
+
+.studio-root.is-light .brand-sub {
+  color: #426180;
+}
+
+.studio-root.is-light .story-pill {
+  background: rgba(34, 128, 214, 0.10);
+  border-color: rgba(34, 128, 214, 0.28);
+  color: #0e3b68;
+}
+
+.studio-root.is-light .theme-toggle {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(15, 50, 90, 0.16);
+  color: #163656;
+}
+
+.studio-root.is-light .hint-pill {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(15, 50, 90, 0.14);
+  color: #214060;
+}
+
+/* Compact Floating Bottom Glass Dock */
+.studio-dock {
+  position: absolute;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  border-radius: 18px;
+  overflow: hidden;
+  background: rgba(9, 20, 38, 0.74);
+  border: 1px solid rgba(145, 200, 255, 0.2);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 14px 36px rgba(2, 8, 18, 0.45);
+}
+
+.studio-root.is-light .studio-dock {
+  background: rgba(255, 255, 255, 0.82);
+  border-color: rgba(15, 50, 90, 0.12);
+  box-shadow: 0 12px 32px rgba(15, 40, 75, 0.12);
+}
+
+.dock-scrubber {
+  position: relative;
+  height: 10px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.dock-scrubber-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: rgba(145, 200, 255, 0.16);
+}
+
+.dock-scrubber-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #52bff5, #9fe1ff);
+}
+
+.dock-scrubber input[type='range'] {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.dock-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 10px;
+}
+
+.dock-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dock-divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(145, 200, 255, 0.18);
+}
+
+.studio-root.is-light .dock-divider {
+  background: rgba(15, 50, 90, 0.14);
+}
+
+.dock-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.06);
+  color: #dcebfa;
+  font-size: 0.78rem;
+  font-weight: 500;
+  padding: 7px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease,
+    transform 0.12s ease;
+}
+
+.dock-btn:hover {
+  background: rgba(82, 191, 245, 0.2);
+  border-color: rgba(110, 200, 255, 0.35);
+}
+
+.dock-btn:active {
+  transform: scale(0.97);
+}
+
+.dock-btn.active {
+  background: rgba(82, 191, 245, 0.28);
+  border-color: rgba(110, 200, 255, 0.65);
+  color: #ffffff;
+}
+
+.dock-btn.primary-btn {
+  background: linear-gradient(135deg, rgba(82, 191, 245, 0.36), rgba(45, 145, 225, 0.36));
+  border-color: rgba(105, 200, 255, 0.62);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.studio-root.is-light .dock-btn {
+  background: rgba(15, 50, 90, 0.06);
+  color: #193858;
+}
+
+.studio-root.is-light .dock-btn:hover {
+  background: rgba(34, 128, 214, 0.14);
+  border-color: rgba(34, 128, 214, 0.3);
+}
+
+.studio-root.is-light .dock-btn.active,
+.studio-root.is-light .dock-btn.primary-btn {
+  background: #1d86d8;
+  border-color: #1570b8;
+  color: #ffffff;
+}
+
+/* WebGL Fallback */
+.fallback-root {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  background: radial-gradient(circle at 50% 42%, #0e2240 0%, #050c18 82%);
+  color: #ffffff;
+}
+
+.fallback-logo {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+}
+
+.fallback-note {
+  max-width: 340px;
+  font-size: 0.85rem;
+  color: #9ab9d8;
+}
+
+@media (max-width: 720px) {
+  .hint-pill {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .studio-header {
+    top: max(12px, env(safe-area-inset-top));
+    left: 14px;
+    right: 14px;
+  }
+  .brand-badge {
+    width: 32px;
+    height: 32px;
+  }
+  .brand-title {
+    font-size: 1rem;
+    letter-spacing: 0.18em;
+  }
+  .brand-sub {
+    font-size: 0.66rem;
+  }
+  .story-pill {
+    display: none;
+  }
+  .studio-dock {
+    bottom: max(12px, env(safe-area-inset-bottom));
+    max-width: calc(100% - 18px);
+    border-radius: 15px;
+  }
+  .dock-row {
+    gap: 5px;
+    padding: 5px 8px 8px;
+  }
+  .dock-group {
+    gap: 4px;
+  }
+  .dock-btn {
+    font-size: 0.71rem;
+    padding: 6px 9px;
+    border-radius: 8px;
+  }
+}

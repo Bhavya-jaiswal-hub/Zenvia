@@ -1,0 +1,4 @@
+# Exclude heavy raw reference photos from Vercel deploy (runtime uses optimized public/textures/)
+assets/reference/
+node_modules/
+dist/
