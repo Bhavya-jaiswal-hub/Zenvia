@@ -1,10 +1,9 @@
 export type AnimationPhase =
-  | 'INITIAL'
-  | 'UNSCREWING'
-  | 'SEAL_RELEASED'
-  | 'CAP_DETACHED'
-  | 'CAP_RETURNING'
-  | 'CLOSING'
+  | 'EMERGING'
+  | 'ROTATING_OPENING'
+  | 'WATER_SPRINKLE'
+  | 'CAP_CLOSING'
+  | 'HERO_SETTLE'
   | 'COMPLETED';
 
 export interface OpeningController {

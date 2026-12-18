@@ -5,7 +5,16 @@ import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { BottleCapRig } from '../bottle/BottleCap';
 import type { WaterSplashHandle } from '../effects/WaterSplash';
-import type { AnimationPhase, OpeningController } from './types';
+import type { OpeningController } from './types';
+
+type SingleBottlePhase =
+  | 'INITIAL'
+  | 'UNSCREWING'
+  | 'SEAL_RELEASED'
+  | 'CAP_DETACHED'
+  | 'CAP_RETURNING'
+  | 'CLOSING'
+  | 'COMPLETED';
 
 interface OpeningDirectorProps {
   bottleRef: React.RefObject<THREE.Group | null>;
@@ -13,7 +22,7 @@ interface OpeningDirectorProps {
   splashRef: React.RefObject<WaterSplashHandle | null>;
   controlsRef: React.RefObject<OrbitControlsImpl | null>;
   controllerRef: React.Ref<OpeningController | null>;
-  onPhaseChange: (phase: AnimationPhase) => void;
+  onPhaseChange: (phase: SingleBottlePhase) => void;
   onPlayingChange: (playing: boolean) => void;
   onProgressTick: (progress: number, timeSec: number) => void;
   ready?: boolean;
@@ -69,7 +78,7 @@ const INITIAL_STATE: AnimState = {
   targetY: 0.16,
 };
 
-function phaseFromTime(t: number): AnimationPhase {
+function phaseFromTime(t: number): SingleBottlePhase {
   if (t <= 0.02) return 'INITIAL';
   if (t < 1.15) return 'UNSCREWING';
   if (t < 1.55) return 'SEAL_RELEASED';
@@ -95,7 +104,7 @@ export function OpeningDirector({
   const stateRef = useRef<AnimState>({ ...INITIAL_STATE });
   const tlRef = useRef<gsap.core.Timeline | null>(null);
   const cameraOwnedByAnimRef = useRef<boolean>(true);
-  const lastPhaseRef = useRef<AnimationPhase>('INITIAL');
+  const lastPhaseRef = useRef<SingleBottlePhase>('INITIAL');
   const hasAutoPlayedRef = useRef<boolean>(false);
   const sizeRef = useRef(size);
   sizeRef.current = size;

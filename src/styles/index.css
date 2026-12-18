@@ -237,7 +237,7 @@ body,
   position: absolute;
   bottom: max(18px, env(safe-area-inset-bottom));
   left: 50%;
-  transform: translateX(-50%);
+  transform: translateX(-50%) translateY(6px);
   z-index: 10;
   display: flex;
   flex-direction: column;
@@ -249,6 +249,13 @@ body,
   border: 1px solid rgba(145, 200, 255, 0.2);
   backdrop-filter: blur(16px);
   box-shadow: 0 14px 36px rgba(2, 8, 18, 0.45);
+  opacity: 0.78;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+.studio-root.hero-revealed .studio-dock {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
 }
 
 .studio-root.is-light .studio-dock {
