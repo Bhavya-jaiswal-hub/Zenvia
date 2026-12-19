@@ -7,12 +7,13 @@ import {
 import type { AnimationPhase, OpeningController } from './components/animation/types';
 
 const PHASE_CAPTIONS: Record<AnimationPhase, string> = {
-  EMERGING: 'Pure Mountain Hydration',
-  ROTATING_OPENING: '360° • Unsealing Freshness',
-  WATER_SPRINKLE: '360° • Crystal Refreshment',
-  CAP_CLOSING: '360° • Precision Seal',
-  HERO_SETTLE: 'Dual 1 Litre Collection',
-  COMPLETED: 'ZENVIA • 1 Litre Collection',
+  INITIAL: 'Pure Mountain Hydration',
+  UNSCREWING: 'Unsealing Freshness',
+  SEAL_RELEASED: 'Tamper-Evident Purity',
+  CAP_DETACHED: 'Crystal Refreshment',
+  CAP_RETURNING: 'Precision Closure',
+  CLOSING: 'Sealed for Purity',
+  COMPLETED: 'ZENVIA • 1 Litre',
 };
 
 function hasWebGLSupport(): boolean {
@@ -32,16 +33,16 @@ export function App() {
   const [preset, setPreset] = useState<CameraPreset>('front');
   const [presetTrigger, setPresetTrigger] = useState(0);
   const [backdrop, setBackdrop] = useState<StudioBackdrop>('dark');
-  const [phase, setPhase] = useState<AnimationPhase>('EMERGING');
+  const [phase, setPhase] = useState<AnimationPhase>('INITIAL');
   const [isPlaying, setIsPlaying] = useState(false);
   const [isReady, setIsReady] = useState(false);
-  const [heroRevealed, setHeroRevealed] = useState(false);
   const [webglOk] = useState(() => hasWebGLSupport());
 
   const controllerRef = useRef<OpeningController | null>(null);
   const progressFillRef = useRef<HTMLDivElement>(null);
   const scrubberRef = useRef<HTMLInputElement>(null);
 
+  // Safety fallback: never keep loader stuck if browser suspends fast
   useEffect(() => {
     const timer = window.setTimeout(() => setIsReady(true), 2500);
     return () => window.clearTimeout(timer);
@@ -52,6 +53,7 @@ export function App() {
     setPresetTrigger((n) => n + 1);
   };
 
+  // Direct DOM update keeps 60fps animation free of React re-renders
   const handleProgressTick = useCallback((progress: number) => {
     const pct = `${(Math.max(0, Math.min(1, progress)) * 100).toFixed(2)}%`;
     if (progressFillRef.current) {
@@ -65,15 +67,6 @@ export function App() {
   const handleBottleReady = useCallback(() => {
     setIsReady(true);
   }, []);
-
-  const handleIntroComplete = useCallback(() => {
-    setHeroRevealed(true);
-  }, []);
-
-  const handleReplay = () => {
-    setHeroRevealed(false);
-    controllerRef.current?.replay();
-  };
 
   if (!webglOk) {
     return (
@@ -89,12 +82,8 @@ export function App() {
   }
 
   return (
-    <div
-      className={`studio-root ${backdrop === 'light' ? 'is-light' : ''} ${
-        heroRevealed ? 'hero-revealed' : ''
-      }`}
-    >
-      {/* Instant Branded Loader */}
+    <div className={`studio-root ${backdrop === 'light' ? 'is-light' : ''}`}>
+      {/* Instant Branded Loader (fades out once 3D bottle & textures are compiled) */}
       <div className={`zenvia-loader ${isReady ? 'is-hidden' : ''}`} aria-hidden={isReady}>
         <div className="loader-card">
           <img src="/zenvia-badge.png" alt="ZENVIA" className="loader-emblem" />
@@ -141,14 +130,13 @@ export function App() {
           onPhaseChange={setPhase}
           onPlayingChange={setIsPlaying}
           onProgressTick={handleProgressTick}
-          onIntroComplete={handleIntroComplete}
           onBottleReady={handleBottleReady}
         />
       </main>
 
-      {/* Compact Floating Glass Control Dock (smoothly brightens at end of 4s intro) */}
+      {/* Compact Floating Glass Control Dock */}
       <footer className="studio-dock">
-        <div className="dock-scrubber" title="Scrub 4s animation timeline">
+        <div className="dock-scrubber" title="Scrub animation timeline">
           <div className="dock-scrubber-track">
             <div ref={progressFillRef} className="dock-scrubber-fill" />
           </div>
@@ -179,7 +167,11 @@ export function App() {
             >
               {isPlaying ? 'Pause' : 'Play'}
             </button>
-            <button type="button" className="dock-btn" onClick={handleReplay}>
+            <button
+              type="button"
+              className="dock-btn"
+              onClick={() => controllerRef.current?.replay()}
+            >
               ↻ Replay
             </button>
           </div>

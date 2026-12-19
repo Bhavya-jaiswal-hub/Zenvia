@@ -191,6 +191,18 @@ export function OpeningDirector({
       0
     );
 
+    // 0.6s – 4.4s: CONTINUOUS 360° Y-AXIS BOTTLE ROTATION
+    // Starts right after entrance and runs concurrently through opening, splash, and closing
+    tl.to(
+      s,
+      {
+        bottleRotY: Math.PI * 2,
+        duration: 3.8,
+        ease: 'power1.inOut',
+      },
+      0.6
+    );
+
     // 0.6s – 1.5s: SKY-BLUE CAP UNSCREWS, BREAKS SEAL & RISES VISIBLY
     // Synchronized counter-clockwise rotation (1.5 turns) & thread-pitch lift
     tl.to(
@@ -345,7 +357,6 @@ export function OpeningDirector({
         camY: 0.18,
         camZoomFactor: 0.96,
         targetY: 0.08,
-        bottleRotY: 0,
         duration: 1.2,
         ease: 'power2.out',
       },
