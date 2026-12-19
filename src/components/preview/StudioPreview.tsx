@@ -1,11 +1,13 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { Canvas, useThree } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import {
-  ContactShadows,
+  AdaptiveDpr,
   Environment,
   Lightformer,
   OrbitControls,
+  PerformanceMonitor,
 } from '@react-three/drei';
+import gsap from 'gsap';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { ZenviaBottle } from '../bottle/ZenviaBottle';
@@ -16,6 +18,20 @@ import {
   OpeningDirector,
 } from '../animation/OpeningDirector';
 import type { AnimationPhase, OpeningController } from '../animation/types';
+import {
+  createInitialMotionState,
+  type SharedSceneMotion,
+} from '../animation/motionState';
+import { QualityTier, SCENE_CONFIG } from '../../config/sceneConfig';
+import { detectQualityTier } from '../../utils/quality';
+import {
+  MountainBackdrop,
+  type MountainBackdropHandle,
+} from '../environment/MountainBackdrop';
+import { SceneAtmosphere } from '../environment/SceneAtmosphere';
+import { StudioFloor } from '../environment/StudioFloor';
+import { Effects } from '../effects/Effects';
+import { LightSweepRig } from '../effects/LightSweepRig';
 
 export type CameraPreset = 'front' | 'threeQuarter' | 'side' | 'back' | 'cap' | 'base';
 export type StudioBackdrop = 'light' | 'dark';
@@ -41,10 +57,14 @@ function getPresetPosition(preset: CameraPreset, fov: number, aspect: number): {
   }
 }
 
-interface StudioPreviewProps {
+export interface StudioPreviewProps {
   preset: CameraPreset;
   presetTrigger: number;
   backdrop: StudioBackdrop;
+  qualityOverride?: QualityTier | 'auto';
+  onQualityResolved?: (tier: QualityTier) => void;
+  externalMotionRef?: React.MutableRefObject<SharedSceneMotion>;
+  scrollActive?: boolean;
   controllerRef: React.RefObject<OpeningController | null>;
   onPhaseChange: (phase: AnimationPhase) => void;
   onPlayingChange: (playing: boolean) => void;
@@ -52,63 +72,94 @@ interface StudioPreviewProps {
   onBottleReady?: () => void;
 }
 
-function StudioLighting({ backdrop }: { backdrop: StudioBackdrop }) {
+function StudioLighting({
+  backdrop,
+  shadowMapSize,
+}: {
+  backdrop: StudioBackdrop;
+  shadowMapSize: number;
+}) {
   const isLight = backdrop === 'light';
   return (
     <>
-      <ambientLight intensity={isLight ? 0.62 : 0.38} color="#f4f9ff" />
+      <hemisphereLight
+        args={[isLight ? '#ffffff' : '#9ed9ff', isLight ? '#b4cce0' : '#09182b', isLight ? 0.55 : 0.42]}
+      />
       <directionalLight
         position={[3.8, 5.8, 4.8]}
-        intensity={isLight ? 1.45 : 1.5}
+        intensity={isLight ? 1.4 : 1.55}
         color="#ffffff"
         castShadow
-        shadow-mapSize={[512, 512]}
+        shadow-mapSize={[shadowMapSize, shadowMapSize]}
       />
-      <directionalLight position={[-4.8, 2.8, 2.0]} intensity={isLight ? 0.85 : 0.9} color="#e8f4ff" />
-      <directionalLight position={[-3.5, 3.5, -4.5]} intensity={isLight ? 0.85 : 1.6} color="#cde9ff" />
-      <directionalLight position={[0, -2.5, 3.0]} intensity={0.4} color="#ffffff" />
+      <directionalLight position={[-4.8, 2.8, 2.0]} intensity={isLight ? 0.8 : 0.95} color="#e8f4ff" />
+      <directionalLight position={[-3.2, 3.6, -4.5]} intensity={isLight ? 0.9 : 1.85} color="#8fe0ff" />
+      <directionalLight position={[3.4, 2.6, -4.2]} intensity={isLight ? 0.7 : 1.45} color="#dff3ff" />
+      <directionalLight position={[0, -2.5, 3.0]} intensity={0.38} color="#bfe8ff" />
 
-      <Environment resolution={128} frames={1} key={backdrop}>
-        <color attach="background" args={[isLight ? '#dde7f1' : '#10243e']} />
+      {/* Crisp alpine-studio procedural HDRI cubemap (zero external download weight) */}
+      <Environment resolution={256} frames={1} key={backdrop}>
+        <color attach="background" args={[isLight ? '#d8e5f2' : '#0e243e']} />
+        {/* Soft upper sky dome */}
+        <Lightformer
+          form="circle"
+          intensity={isLight ? 1.8 : 2.1}
+          color="#e8f6ff"
+          position={[0, 7, 0]}
+          rotation={[Math.PI / 2, 0, 0]}
+          scale={[14, 14, 1]}
+        />
+        {/* Left & right vertical studio softbox strips for PET cylindrical highlights */}
         <Lightformer
           form="rect"
-          intensity={isLight ? 3.0 : 4.5}
+          intensity={isLight ? 2.8 : 4.8}
           color="#ffffff"
-          position={[-4.6, 0.6, 1.2]}
-          scale={[1.4, 8.0, 1]}
+          position={[-4.6, 0.5, 1.3]}
+          scale={[1.25, 8.5, 1]}
           target={[0, 0, 0]}
         />
         <Lightformer
           form="rect"
-          intensity={isLight ? 2.5 : 4.0}
+          intensity={isLight ? 2.4 : 4.2}
           color="#eaf6ff"
-          position={[4.6, 0.6, 1.0]}
-          scale={[1.3, 8.0, 1]}
+          position={[4.6, 0.5, 1.1]}
+          scale={[1.15, 8.5, 1]}
           target={[0, 0, 0]}
         />
+        {/* Teal/icy-white rear rim strips for crisp bottle silhouette separation */}
         <Lightformer
           form="rect"
-          intensity={isLight ? 2.0 : 5.5}
+          intensity={isLight ? 2.2 : 6.0}
           color="#ffffff"
-          position={[-3.1, 0.4, -3.9]}
-          scale={[0.95, 7.5, 1]}
+          position={[-3.0, 0.5, -3.9]}
+          scale={[0.9, 7.8, 1]}
           target={[0, 0, 0]}
         />
         <Lightformer
           form="rect"
-          intensity={isLight ? 2.0 : 5.5}
-          color="#cceaff"
-          position={[3.1, 0.4, -3.9]}
-          scale={[0.95, 7.5, 1]}
+          intensity={isLight ? 2.0 : 5.6}
+          color="#9be3ff"
+          position={[3.0, 0.5, -3.9]}
+          scale={[0.9, 7.8, 1]}
           target={[0, 0, 0]}
         />
+        {/* Overhead ring catchlight for cap ribs */}
         <Lightformer
           form="ring"
-          intensity={isLight ? 1.7 : 2.4}
+          intensity={isLight ? 1.8 : 2.8}
           color="#ffffff"
           position={[0, 5.4, 0.4]}
           rotation={[Math.PI / 2, 0, 0]}
           scale={[4.5, 4.5, 1]}
+        />
+        {/* Subtle lower glacier bounce for base petaloid refraction */}
+        <Lightformer
+          form="circle"
+          intensity={isLight ? 0.9 : 1.1}
+          color="#4ab7ea"
+          position={[0, -5.2, 0.5]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          scale={[8, 8, 1]}
         />
       </Environment>
     </>
@@ -117,7 +168,7 @@ function StudioLighting({ backdrop }: { backdrop: StudioBackdrop }) {
 
 /**
  * Fires once ZenviaBottle + textures resolve out of Suspense and warms up
- * WebGL shaders (including WaterSplash) before the 4.5s animation begins.
+ * WebGL shaders (including WaterSplash) before the animation begins.
  */
 function BottleReadyHook({
   splashRef,
@@ -132,7 +183,6 @@ function BottleReadyHook({
   useEffect(() => {
     if (firedRef.current) return;
     firedRef.current = true;
-    // Briefly make splash compiled & warm without showing it, then hide immediately
     splashRef.current?.setProgress(0.05);
     gl.compile(scene, camera);
     splashRef.current?.setProgress(0);
@@ -145,43 +195,135 @@ function BottleReadyHook({
 function SceneRig({
   preset,
   presetTrigger,
+  backdrop,
+  qualityTier,
+  reducedMotion,
+  scrollActive = false,
+  motionRef,
+  mountainRef,
   controllerRef,
   onPhaseChange,
   onPlayingChange,
   onProgressTick,
   onBottleReady,
-}: Omit<StudioPreviewProps, 'backdrop'>) {
+}: StudioPreviewProps & {
+  qualityTier: QualityTier;
+  reducedMotion: boolean;
+  motionRef: React.MutableRefObject<SharedSceneMotion>;
+  mountainRef: React.RefObject<MountainBackdropHandle | null>;
+}) {
   const bottleRef = useRef<THREE.Group>(null);
   const capRigRef = useRef<BottleCapRig>(null);
   const splashRef = useRef<WaterSplashHandle>(null);
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const [bottleReady, setBottleReady] = useState(false);
   const { camera, size } = useThree();
+  const smoothPointerRef = useRef({ x: 0, y: 0 });
+  const presetTweenRef = useRef<gsap.core.Tween | null>(null);
 
   useEffect(() => {
     if (presetTrigger === 0) return;
     const controls = controlsRef.current;
     if (!controls) return;
+
     controllerRef.current?.releaseCamera();
-    const fov = (camera as THREE.PerspectiveCamera).fov || 32;
+    controllerRef.current?.alignForPreset();
+    presetTweenRef.current?.kill();
+
+    const persp = camera as THREE.PerspectiveCamera;
+    const fov = persp.fov || 32;
     const aspect = size.width / Math.max(1, size.height);
     const { pos, target } = getPresetPosition(preset, fov, aspect);
-    controls.object.position.set(...pos);
-    controls.target.set(...target);
-    controls.update();
-  }, [preset, presetTrigger, controllerRef, camera, size.width, size.height]);
+
+    if (reducedMotion) {
+      controls.object.position.set(...pos);
+      controls.target.set(...target);
+      controls.update();
+      return;
+    }
+
+    const proxy = {
+      px: controls.object.position.x,
+      py: controls.object.position.y,
+      pz: controls.object.position.z,
+      tx: controls.target.x,
+      ty: controls.target.y,
+      tz: controls.target.z,
+    };
+
+    presetTweenRef.current = gsap.to(proxy, {
+      px: pos[0],
+      py: pos[1],
+      pz: pos[2],
+      tx: target[0],
+      ty: target[1],
+      tz: target[2],
+      duration: SCENE_CONFIG.animation.presetEaseDuration,
+      ease: 'power3.inOut',
+      onUpdate: () => {
+        controls.object.position.set(proxy.px, proxy.py, proxy.pz);
+        controls.target.set(proxy.tx, proxy.ty, proxy.tz);
+        controls.update();
+      },
+    });
+
+    return () => {
+      presetTweenRef.current?.kill();
+    };
+  }, [preset, presetTrigger, controllerRef, camera, size.width, size.height, reducedMotion]);
+
+  useFrame((_, delta) => {
+    const m = motionRef.current;
+    const lerpFactor = Math.min(1, delta * 5.5);
+    smoothPointerRef.current.x += (m.pointerX - smoothPointerRef.current.x) * lerpFactor;
+    smoothPointerRef.current.y += (m.pointerY - smoothPointerRef.current.y) * lerpFactor;
+
+    mountainRef.current?.updateParallax(
+      smoothPointerRef.current.x,
+      smoothPointerRef.current.y,
+      m.bottleRotY + m.scrollRotY,
+      m.scrollProgress
+    );
+  });
 
   const handleReady = () => {
     setBottleReady(true);
     onBottleReady?.();
   };
 
+  const presetSettings = SCENE_CONFIG.qualityPresets[qualityTier];
+
   return (
     <>
+      <StudioLighting backdrop={backdrop} shadowMapSize={presetSettings.shadowMapSize} />
+
+      <LightSweepRig motionRef={motionRef} reducedMotion={reducedMotion} />
+
+      <SceneAtmosphere
+        backdrop={backdrop}
+        qualityTier={qualityTier}
+        motionRef={motionRef}
+        reducedMotion={reducedMotion}
+      />
+
       <Suspense fallback={null}>
-        <ZenviaBottle ref={bottleRef} capRef={capRigRef} splashRef={splashRef} />
+        <ZenviaBottle
+          ref={bottleRef}
+          capRef={capRigRef}
+          splashRef={splashRef}
+          qualityTier={qualityTier}
+          motionRef={motionRef}
+          reducedMotion={reducedMotion}
+        />
         <BottleReadyHook splashRef={splashRef} onReady={handleReady} />
       </Suspense>
+
+      <StudioFloor
+        backdrop={backdrop}
+        qualityTier={qualityTier}
+        motionRef={motionRef}
+        reducedMotion={reducedMotion}
+      />
 
       <OpeningDirector
         bottleRef={bottleRef}
@@ -193,10 +335,13 @@ function SceneRig({
         onPlayingChange={onPlayingChange}
         onProgressTick={onProgressTick}
         ready={bottleReady}
+        motionRef={motionRef}
+        reducedMotion={reducedMotion}
       />
 
       <OrbitControls
         ref={controlsRef}
+        enabled={!scrollActive}
         enableDamping
         dampingFactor={0.07}
         enablePan={false}
@@ -204,7 +349,16 @@ function SceneRig({
         maxDistance={12.0}
         minPolarAngle={0.2}
         maxPolarAngle={Math.PI - 0.15}
-        onStart={() => controllerRef.current?.releaseCamera()}
+        onStart={() => {
+          presetTweenRef.current?.kill();
+          controllerRef.current?.releaseCamera();
+        }}
+      />
+
+      <Effects
+        qualityTier={qualityTier}
+        backdrop={backdrop}
+        reducedMotion={reducedMotion}
       />
     </>
   );
@@ -214,49 +368,87 @@ export function StudioPreview({
   preset,
   presetTrigger,
   backdrop,
+  qualityOverride = 'auto',
+  onQualityResolved,
+  externalMotionRef,
+  scrollActive = false,
   controllerRef,
   onPhaseChange,
   onPlayingChange,
   onProgressTick,
   onBottleReady,
 }: StudioPreviewProps) {
-  const bgColor = backdrop === 'light' ? '#f4f7fb' : '#071222';
-  const shadowColor = backdrop === 'light' ? '#5e738a' : '#020812';
+  const [capabilities] = useState(() => detectQualityTier());
+  const [adaptiveTier, setAdaptiveTier] = useState<QualityTier>(capabilities.tier);
+  const internalMotionRef = useRef<SharedSceneMotion>(createInitialMotionState());
+  const motionRef = externalMotionRef ?? internalMotionRef;
+  const mountainRef = useRef<MountainBackdropHandle>(null);
+
+  const activeTier: QualityTier =
+    qualityOverride === 'auto' ? adaptiveTier : qualityOverride;
+
+  useEffect(() => {
+    onQualityResolved?.(activeTier);
+  }, [activeTier, onQualityResolved]);
+
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      const nx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+      const ny = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
+      motionRef.current.pointerX = Math.max(-1, Math.min(1, nx));
+      motionRef.current.pointerY = Math.max(-1, Math.min(1, ny));
+    };
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    return () => window.removeEventListener('pointermove', onPointerMove);
+  }, []);
+
+  const dprMax = SCENE_CONFIG.qualityPresets[activeTier].dprMax;
 
   return (
-    <Canvas
-      shadows
-      dpr={[1, 1.5]}
-      camera={{ position: [0, 0.28, 8.8], fov: 32, near: 0.1, far: 60 }}
-      gl={{
-        antialias: true,
-        powerPreference: 'high-performance',
-        toneMapping: THREE.ACESFilmicToneMapping,
-        toneMappingExposure: backdrop === 'light' ? 1.02 : 1.06,
-      }}
-    >
-      <color attach="background" args={[bgColor]} />
-      <StudioLighting backdrop={backdrop} />
-
-      <SceneRig
-        preset={preset}
-        presetTrigger={presetTrigger}
-        controllerRef={controllerRef}
-        onPhaseChange={onPhaseChange}
-        onPlayingChange={onPlayingChange}
-        onProgressTick={onProgressTick}
-        onBottleReady={onBottleReady}
+    <div className="stage-shell">
+      <MountainBackdrop
+        ref={mountainRef}
+        backdrop={backdrop}
+        reducedMotion={capabilities.prefersReducedMotion}
       />
 
-      <ContactShadows
-        position={[0, -1.44, 0]}
-        frames={1}
-        opacity={backdrop === 'light' ? 0.35 : 0.55}
-        scale={5.5}
-        blur={2.2}
-        far={2.5}
-        color={shadowColor}
-      />
-    </Canvas>
+      <Canvas
+        shadows
+        dpr={[1, dprMax]}
+        camera={{ position: [0, 0.28, 8.8], fov: 32, near: 0.1, far: 60 }}
+        gl={{
+          alpha: true,
+          antialias: true,
+          powerPreference: 'high-performance',
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: backdrop === 'light' ? 1.02 : 1.06,
+        }}
+      >
+        <PerformanceMonitor
+          onDecline={() => {
+            if (qualityOverride !== 'auto') return;
+            setAdaptiveTier((prev) =>
+              prev === 'high' ? 'medium' : prev === 'medium' ? 'low' : 'low'
+            );
+          }}
+        />
+        <AdaptiveDpr pixelated />
+        <SceneRig
+          preset={preset}
+          presetTrigger={presetTrigger}
+          backdrop={backdrop}
+          qualityTier={activeTier}
+          reducedMotion={capabilities.prefersReducedMotion}
+          scrollActive={scrollActive}
+          motionRef={motionRef}
+          mountainRef={mountainRef}
+          controllerRef={controllerRef}
+          onPhaseChange={onPhaseChange}
+          onPlayingChange={onPlayingChange}
+          onProgressTick={onProgressTick}
+          onBottleReady={onBottleReady}
+        />
+      </Canvas>
+    </div>
   );
 }

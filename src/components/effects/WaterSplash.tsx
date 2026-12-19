@@ -2,9 +2,15 @@ import { forwardRef, useImperativeHandle, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { BOTTLE_DIMS } from '../bottle/bottleDimensions';
 
+import { QualityTier, SCENE_CONFIG } from '../../config/sceneConfig';
+
 export interface WaterSplashHandle {
   /** Updates splash animation state for normalized progress p in [0, 1] */
   setProgress: (p: number) => void;
+}
+
+interface WaterSplashProps {
+  qualityTier?: QualityTier;
 }
 
 interface DropletSeed {
@@ -29,7 +35,7 @@ interface RibbonConfig {
   maxLift: number;
 }
 
-const DROPLET_COUNT = 64;
+const MAX_DROPLET_COUNT = 84;
 
 /** Deterministic pseudo-random generator for organic non-mechanical splash variation */
 function seededRandom(seed: number): number {
@@ -182,15 +188,21 @@ function createNeckSwirlGeometry(): THREE.BufferGeometry {
  * - 64 varied mist & spherical water droplets with gravity & Fresnel clarity
  * Stays cleanly above the ZENVIA front label and inside the 4.5s timeline.
  */
-export const WaterSplash = forwardRef<WaterSplashHandle>(function WaterSplash(_, ref) {
+export const WaterSplash = forwardRef<WaterSplashHandle, WaterSplashProps>(function WaterSplash(
+  { qualityTier = 'high' },
+  ref
+) {
+  const activeDroplets = SCENE_CONFIG.qualityPresets[qualityTier].splashDroplets;
   const groupRef = useRef<THREE.Group>(null);
   const dropletsRef = useRef<THREE.InstancedMesh>(null);
   const ribbonsGroupRef = useRef<THREE.Group>(null);
   const swirlRef = useRef<THREE.Mesh>(null);
+  const mistPuffRef = useRef<THREE.Mesh>(null);
 
   const {
     dropletGeo,
     swirlGeo,
+    mistPuffMat,
     ribbonMat,
     swirlMat,
     dropletMat,
@@ -204,6 +216,35 @@ export const WaterSplash = forwardRef<WaterSplashHandle>(function WaterSplash(_,
     // Slightly organic spherical droplet geometry
     const dGeo = new THREE.SphereGeometry(1, 12, 10);
     const sGeo = createNeckSwirlGeometry();
+
+    const puffMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uOpacity: { value: 0 },
+        uColor: { value: new THREE.Color('#cceeff') },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uOpacity;
+        uniform vec3 uColor;
+        varying vec2 vUv;
+        void main() {
+          float d = length((vUv - 0.5) * 2.0);
+          float ring = smoothstep(0.18, 0.52, d) * smoothstep(1.0, 0.45, d);
+          float core = exp(-d * d * 4.0) * 0.45;
+          gl_FragColor = vec4(uColor, (ring * 0.65 + core) * uOpacity);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
 
     const rMat = new THREE.MeshPhysicalMaterial({
       color: '#d8f1ff',
@@ -335,9 +376,9 @@ export const WaterSplash = forwardRef<WaterSplashHandle>(function WaterSplash(_,
       },
     ];
 
-    // 64 droplets: blend of ~40 fine mist droplets + ~24 larger spherical water beads
+    // Up to 84 droplets: blend of fine mist droplets + larger spherical water beads
     const dSeeds: DropletSeed[] = [];
-    for (let i = 0; i < DROPLET_COUNT; i++) {
+    for (let i = 0; i < MAX_DROPLET_COUNT; i++) {
       const r1 = seededRandom(i * 5 + 1);
       const r2 = seededRandom(i * 5 + 2);
       const r3 = seededRandom(i * 5 + 3);
@@ -377,6 +418,7 @@ export const WaterSplash = forwardRef<WaterSplashHandle>(function WaterSplash(_,
     return {
       dropletGeo: dGeo,
       swirlGeo: sGeo,
+      mistPuffMat: puffMat,
       ribbonMat: rMat,
       swirlMat: wMat,
       dropletMat: dropMat,
@@ -436,11 +478,27 @@ export const WaterSplash = forwardRef<WaterSplashHandle>(function WaterSplash(_,
             0.58 * Math.min(1, clamped / 0.10) * Math.max(0, 1 - swirlT * 1.08);
         }
 
-        // 3. Update 64 varied mist & spherical droplets with drag + gravity
+        // 2b. Update pressurized cold-mist puff at neck opening
+        if (mistPuffRef.current) {
+          const puffT = Math.min(1, clamped / 0.55);
+          const puffScale = 0.28 + puffT * 0.68;
+          mistPuffRef.current.scale.set(puffScale, puffScale, 1);
+          mistPuffRef.current.position.y = 0.02 + puffT * 0.16;
+          mistPuffMat.uniforms.uOpacity.value =
+            0.48 * Math.min(1, puffT / 0.18) * Math.max(0, 1 - puffT);
+        }
+
+        // 3. Update varied mist & spherical droplets with drag + gravity
         dropletMat.opacity = 0.88 * globalAlpha;
 
         if (dropletsRef.current) {
-          for (let i = 0; i < DROPLET_COUNT; i++) {
+          for (let i = 0; i < MAX_DROPLET_COUNT; i++) {
+            if (i >= activeDroplets) {
+              dummy.scale.setScalar(0.0001);
+              dummy.updateMatrix();
+              dropletsRef.current.setMatrixAt(i, dummy.matrix);
+              continue;
+            }
             const s = seeds[i];
             const rawT = (clamped - s.delay) / s.lifeSpan;
             if (rawT <= 0 || rawT >= 1) {
@@ -478,7 +536,7 @@ export const WaterSplash = forwardRef<WaterSplashHandle>(function WaterSplash(_,
         }
       },
     }),
-    [dropletMat, dummy, quat, ribbonMat, ribbons, seeds, swirlMat, upVec, velVec]
+    [activeDroplets, dropletMat, dummy, mistPuffMat, quat, ribbonMat, ribbons, seeds, swirlMat, upVec, velVec]
   );
 
   return (
@@ -504,11 +562,21 @@ export const WaterSplash = forwardRef<WaterSplashHandle>(function WaterSplash(_,
         rotation={[Math.PI / 2, 0, 0]}
       />
 
-      {/* 64 Instanced Mist & Spherical Water Droplets */}
+      {/* Pressurized Cold-Mist Puff */}
+      <mesh
+        ref={mistPuffRef}
+        name="splash-mist-puff"
+        material={mistPuffMat}
+        rotation={[Math.PI / 2, 0, 0]}
+      >
+        <planeGeometry args={[1, 1]} />
+      </mesh>
+
+      {/* Instanced Mist & Spherical Water Droplets */}
       <instancedMesh
         ref={dropletsRef}
         name="splash-droplets"
-        args={[dropletGeo, dropletMat, DROPLET_COUNT]}
+        args={[dropletGeo, dropletMat, MAX_DROPLET_COUNT]}
       />
     </group>
   );

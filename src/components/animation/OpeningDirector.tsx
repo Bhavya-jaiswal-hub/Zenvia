@@ -6,6 +6,8 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { BottleCapRig } from '../bottle/BottleCap';
 import type { WaterSplashHandle } from '../effects/WaterSplash';
 import type { OpeningController } from './types';
+import type { SharedSceneMotion } from './motionState';
+import { SCENE_CONFIG } from '../../config/sceneConfig';
 
 type SingleBottlePhase =
   | 'INITIAL'
@@ -27,9 +29,12 @@ interface OpeningDirectorProps {
   onProgressTick: (progress: number, timeSec: number) => void;
   ready?: boolean;
   autoPlay?: boolean;
+  motionRef?: React.MutableRefObject<SharedSceneMotion>;
+  reducedMotion?: boolean;
 }
 
-export const OPENING_TOTAL_DURATION = 4.5;
+const INTRO_OFFSET = SCENE_CONFIG.animation.introDuration; // 0.95s
+export const OPENING_TOTAL_DURATION = SCENE_CONFIG.animation.totalDuration; // 5.45s
 
 /**
  * Computes responsive camera distance so the entire bottle + detached floating cap
@@ -39,14 +44,17 @@ export const OPENING_TOTAL_DURATION = 4.5;
 export function computeResponsiveCameraZ(fovDeg: number, aspect: number): number {
   const halfFovRad = (fovDeg * Math.PI) / 360;
   const tanHalf = Math.tan(halfFovRad);
-  // Target ~5.05 units of vertical frustum height so 3.30-unit open assembly has ~35% breathing room
   const zForHeight = 5.05 / 2 / tanHalf;
-  // Ensure horizontal fit on narrower screens
   const zForWidth = 2.2 / 2 / (tanHalf * Math.max(aspect, 0.55));
   return Math.max(zForHeight, zForWidth);
 }
 
 interface AnimState {
+  introRiseY: number;
+  introMistDensity: number;
+  floorRippleProgress: number;
+  lightSweepProgress: number;
+  sloshIntensity: number;
   capLift: number;
   capSpin: number;
   capTiltX: number;
@@ -60,9 +68,15 @@ interface AnimState {
   camXOffset: number;
   camY: number;
   targetY: number;
+  camFovOffset: number;
 }
 
 const INITIAL_STATE: AnimState = {
+  introRiseY: -0.50,
+  introMistDensity: 1.0,
+  floorRippleProgress: 0,
+  lightSweepProgress: 0,
+  sloshIntensity: 0,
   capLift: 0,
   capSpin: 0,
   capTiltX: 0,
@@ -72,19 +86,31 @@ const INITIAL_STATE: AnimState = {
   tabsVisible: 1,
   splashProgress: 0,
   bottleRotY: 0,
-  camZoomFactor: 1.04,
+  camZoomFactor: 1.14,
   camXOffset: 0,
-  camY: 0.28,
-  targetY: 0.16,
+  camY: 0.36,
+  targetY: 0.14,
+  camFovOffset: 2.5,
+};
+
+const REDUCED_SETTLED_STATE: AnimState = {
+  ...INITIAL_STATE,
+  introRiseY: 0,
+  introMistDensity: 0.25,
+  camZoomFactor: 0.96,
+  camY: 0.18,
+  targetY: 0.08,
+  camFovOffset: 0,
 };
 
 function phaseFromTime(t: number): SingleBottlePhase {
-  if (t <= 0.02) return 'INITIAL';
-  if (t < 1.15) return 'UNSCREWING';
-  if (t < 1.55) return 'SEAL_RELEASED';
-  if (t < 2.2) return 'CAP_DETACHED';
-  if (t < 2.75) return 'CAP_RETURNING';
-  if (t < 3.35) return 'CLOSING';
+  if (t <= INTRO_OFFSET + 0.04) return 'INITIAL';
+  const mt = t - INTRO_OFFSET;
+  if (mt < 1.15) return 'UNSCREWING';
+  if (mt < 1.55) return 'SEAL_RELEASED';
+  if (mt < 2.2) return 'CAP_DETACHED';
+  if (mt < 2.75) return 'CAP_RETURNING';
+  if (mt < 3.35) return 'CLOSING';
   return 'COMPLETED';
 }
 
@@ -99,19 +125,33 @@ export function OpeningDirector({
   onProgressTick,
   ready = true,
   autoPlay = true,
+  motionRef,
+  reducedMotion = false,
 }: OpeningDirectorProps) {
   const { camera, size } = useThree();
-  const stateRef = useRef<AnimState>({ ...INITIAL_STATE });
+  const stateRef = useRef<AnimState>(
+    reducedMotion ? { ...REDUCED_SETTLED_STATE } : { ...INITIAL_STATE }
+  );
   const tlRef = useRef<gsap.core.Timeline | null>(null);
   const cameraOwnedByAnimRef = useRef<boolean>(true);
-  const lastPhaseRef = useRef<SingleBottlePhase>('INITIAL');
+  const lastPhaseRef = useRef<SingleBottlePhase>(
+    reducedMotion ? 'COMPLETED' : 'INITIAL'
+  );
   const hasAutoPlayedRef = useRef<boolean>(false);
   const sizeRef = useRef(size);
   sizeRef.current = size;
 
-  const applyObjects = () => {
+  // Idle & pointer tilt accumulators
+  const idleTimeRef = useRef(0);
+  const idleRotYRef = useRef(0);
+  const smoothTiltXRef = useRef(0);
+  const smoothTiltZRef = useRef(0);
+
+  const applyObjects = (idleBobY = 0, tiltX = 0, tiltZ = 0) => {
     const s = stateRef.current;
+    const m = motionRef?.current;
     const rig = capRigRef.current;
+
     if (rig?.upperCap) {
       rig.upperCap.position.set(0, s.capLift, 0);
       rig.upperCap.rotation.set(s.capTiltX, s.capSpin, s.capTiltZ);
@@ -124,32 +164,63 @@ export function OpeningDirector({
       rig.bridgeTabs.visible = s.tabsVisible > 0.5;
     }
     if (bottleRef.current) {
-      bottleRef.current.rotation.y = s.bottleRotY;
+      bottleRef.current.position.y = s.introRiseY + idleBobY;
+      bottleRef.current.rotation.set(
+        tiltX,
+        s.bottleRotY + idleRotYRef.current + (m?.scrollRotY ?? 0),
+        tiltZ
+      );
     }
     if (splashRef.current) {
       splashRef.current.setProgress(s.splashProgress);
     }
+    if (m) {
+      m.bottleRotY = s.bottleRotY + idleRotYRef.current;
+      m.introRiseY = s.introRiseY;
+      m.introMistDensity = s.introMistDensity;
+      m.floorRippleProgress = s.floorRippleProgress;
+      m.lightSweepProgress = s.lightSweepProgress;
+      m.sloshIntensity = s.sloshIntensity;
+      m.capLift = s.capLift;
+      m.capSpin = s.capSpin;
+    }
   };
 
   const applyCamera = () => {
-    if (!cameraOwnedByAnimRef.current) return;
+    const m = motionRef?.current;
+    const scrollActive = m?.scrollActive ?? false;
+    if (!cameraOwnedByAnimRef.current && !scrollActive) return;
+
     const s = stateRef.current;
     const aspect = sizeRef.current.width / Math.max(1, sizeRef.current.height);
-    const fov = (camera as THREE.PerspectiveCamera).fov || 32;
-    const baseZ = computeResponsiveCameraZ(fov, aspect);
-    const camZ = baseZ * s.camZoomFactor;
+    const persp = camera as THREE.PerspectiveCamera;
+    const baseFov = 32;
+    const targetFov = baseFov + (scrollActive ? 0 : s.camFovOffset);
+    if (Math.abs(persp.fov - targetFov) > 0.01) {
+      persp.fov = targetFov;
+      persp.updateProjectionMatrix();
+    }
 
-    camera.position.set(s.camXOffset, s.camY, camZ);
+    const baseZ = computeResponsiveCameraZ(baseFov, aspect);
+    const camZ =
+      baseZ *
+      (scrollActive ? 0.96 * (m?.scrollCamZFactor ?? 1) : s.camZoomFactor);
+    const camX = scrollActive ? m?.scrollCamX ?? 0 : s.camXOffset;
+    const camY = scrollActive ? 0.18 + (m?.scrollCamY ?? 0) : s.camY;
+    const targetX = scrollActive ? m?.scrollTargetX ?? 0 : 0;
+    const targetY = scrollActive ? 0.08 + (m?.scrollTargetY ?? 0) : s.targetY;
+
+    camera.position.set(camX, camY, camZ);
     if (controlsRef.current) {
-      controlsRef.current.target.set(0, s.targetY, 0);
+      controlsRef.current.target.set(targetX, targetY, 0);
       controlsRef.current.update();
     } else {
-      camera.lookAt(0, s.targetY, 0);
+      camera.lookAt(targetX, targetY, 0);
     }
   };
 
   const syncTick = () => {
-    applyObjects();
+    applyObjects(0, smoothTiltXRef.current, smoothTiltZRef.current);
     applyCamera();
     const tl = tlRef.current;
     if (!tl) return;
@@ -164,12 +235,18 @@ export function OpeningDirector({
 
   useEffect(() => {
     const s = stateRef.current;
-    Object.assign(s, INITIAL_STATE);
+    Object.assign(s, reducedMotion ? REDUCED_SETTLED_STATE : INITIAL_STATE);
 
     const tl = gsap.timeline({
       paused: true,
       onUpdate: syncTick,
       onComplete: () => {
+        if (motionRef) {
+          motionRef.current.isTimelinePlaying = false;
+          motionRef.current.isTimelineCompleted = true;
+        }
+        // Hand camera control back smoothly to OrbitControls after timeline ends
+        cameraOwnedByAnimRef.current = false;
         onPlayingChange(false);
         if (lastPhaseRef.current !== 'COMPLETED') {
           lastPhaseRef.current = 'COMPLETED';
@@ -178,21 +255,63 @@ export function OpeningDirector({
       },
     });
 
-    // 0.0s – 0.6s: SMOOTH BOTTLE ENTRANCE (full bottle visible inside viewport)
+    const T = INTRO_OFFSET;
+
+    // 0.0s – 0.95s: CINEMATIC INTRO — bottle rises out of mist + floor ripple + camera dolly in
+    tl.to(
+      s,
+      {
+        introRiseY: 0,
+        duration: 0.95,
+        ease: 'power3.out',
+      },
+      0
+    );
+    tl.to(
+      s,
+      {
+        introMistDensity: 0.25,
+        duration: 1.15,
+        ease: 'power2.out',
+      },
+      0.05
+    );
+    tl.to(
+      s,
+      {
+        floorRippleProgress: 1,
+        duration: 1.25,
+        ease: 'power2.out',
+      },
+      0.12
+    );
+    tl.to(
+      s,
+      {
+        camZoomFactor: 1.02,
+        camY: 0.28,
+        camFovOffset: 0.5,
+        duration: 0.95,
+        ease: 'power2.out',
+      },
+      0
+    );
+
+    // T + 0.0s – T + 0.6s: Smooth hero framing settle
     tl.to(
       s,
       {
         camZoomFactor: 0.96,
         camY: 0.24,
         targetY: 0.16,
+        camFovOffset: 0,
         duration: 0.6,
         ease: 'power2.inOut',
       },
-      0
+      T
     );
 
-    // 0.6s – 4.4s: CONTINUOUS 360° Y-AXIS BOTTLE ROTATION
-    // Starts right after entrance and runs concurrently through opening, splash, and closing
+    // T + 0.6s – T + 4.4s: CONTINUOUS 360° Y-AXIS BOTTLE ROTATION
     tl.to(
       s,
       {
@@ -200,11 +319,10 @@ export function OpeningDirector({
         duration: 3.8,
         ease: 'power1.inOut',
       },
-      0.6
+      T + 0.6
     );
 
-    // 0.6s – 1.5s: SKY-BLUE CAP UNSCREWS, BREAKS SEAL & RISES VISIBLY
-    // Synchronized counter-clockwise rotation (1.5 turns) & thread-pitch lift
+    // T + 0.6s – T + 1.15s: Cap unscrews counter-clockwise along helical threads
     tl.to(
       s,
       {
@@ -213,10 +331,10 @@ export function OpeningDirector({
         duration: 0.55,
         ease: 'power1.inOut',
       },
-      0.6
+      T + 0.6
     );
 
-    // Tamper-evident seal tension & clean break (0.72s – 1.2s)
+    // Tamper-evident seal tension & clean break
     tl.to(
       s,
       {
@@ -224,7 +342,7 @@ export function OpeningDirector({
         duration: 0.22,
         ease: 'power1.in',
       },
-      0.72
+      T + 0.72
     );
     tl.to(
       s,
@@ -233,9 +351,9 @@ export function OpeningDirector({
         duration: 0.14,
         ease: 'power2.out',
       },
-      0.94
+      T + 0.94
     );
-    tl.set(s, { tabsVisible: 0 }, 1.08);
+    tl.set(s, { tabsVisible: 0 }, T + 1.08);
     tl.to(
       s,
       {
@@ -243,24 +361,24 @@ export function OpeningDirector({
         duration: 0.25,
         ease: 'power2.out',
       },
-      0.96
+      T + 0.96
     );
 
-    // Cap clears threads & rises smoothly to detached position (1.15s – 1.5s)
+    // Cap clears threads & rises with crisp overshoot + spin
     tl.to(
       s,
       {
-        capLift: 0.42,
-        capSpin: -Math.PI * 3.3,
-        capTiltZ: 0.012,
-        capTiltX: -0.006,
-        duration: 0.35,
-        ease: 'power2.out',
+        capLift: 0.445,
+        capSpin: -Math.PI * 3.55,
+        capTiltZ: 0.016,
+        capTiltX: -0.008,
+        duration: 0.37,
+        ease: 'back.out(1.7)',
       },
-      1.15
+      T + 1.15
     );
 
-    // Subtle camera shift during opening (responsive distance keeps full assembly framed)
+    // Subtle camera orbit & lift during opening
     tl.to(
       s,
       {
@@ -271,45 +389,62 @@ export function OpeningDirector({
         duration: 0.9,
         ease: 'power2.inOut',
       },
-      0.6
+      T + 0.6
     );
 
-    // 1.44s – 2.26s: SHORT, ELEGANT WATER SPLASH + FLOATING CAP
+    // Water splash + liquid slosh boost + floating cap
     tl.to(
       s,
       {
         splashProgress: 1,
-        duration: 0.82,
+        duration: 0.85,
         ease: 'none',
       },
-      1.44
+      T + 1.42
     );
     tl.to(
       s,
       {
-        capLift: 0.45,
-        capSpin: -Math.PI * 3.55,
+        sloshIntensity: 1,
+        duration: 0.25,
+        ease: 'power2.out',
+      },
+      T + 1.42
+    ).to(
+      s,
+      {
+        sloshIntensity: 0,
+        duration: 0.9,
+        ease: 'power2.out',
+      },
+      T + 1.75
+    );
+
+    tl.to(
+      s,
+      {
+        capLift: 0.455,
+        capSpin: -Math.PI * 3.65,
         capTiltZ: 0.006,
         capTiltX: -0.003,
-        duration: 0.38,
+        duration: 0.36,
         ease: 'sine.inOut',
       },
-      1.5
+      T + 1.52
     ).to(
       s,
       {
         capLift: 0.42,
-        capSpin: -Math.PI * 3.65,
+        capSpin: -Math.PI * 3.72,
         capTiltZ: 0,
         capTiltX: 0,
         duration: 0.32,
         ease: 'sine.inOut',
       },
-      1.88
+      T + 1.88
     );
 
-    // 2.2s – 3.3s: CAP RETURNS DOWNWARD & SCREWS BACK ONTO NECK
-    // 2.2s – 2.75s: Smooth vertical return to thread engagement
+    // Cap returns downward & screws back onto neck with crisp micro-bounce
     tl.to(
       s,
       {
@@ -320,20 +455,45 @@ export function OpeningDirector({
         duration: 0.55,
         ease: 'power2.inOut',
       },
-      2.2
+      T + 2.2
     );
 
-    // 2.75s – 3.3s: Reverse clockwise screw rotation & seating (tamper tabs stay broken)
     tl.to(
       s,
       {
         capSpin: 0,
-        capLift: 0,
-        duration: 0.55,
+        duration: 0.52,
         ease: 'power1.inOut',
       },
-      2.75
+      T + 2.75
     );
+    tl.to(
+      s,
+      {
+        capLift: 0,
+        duration: 0.44,
+        ease: 'power2.inOut',
+      },
+      T + 2.75
+    )
+      .to(
+        s,
+        {
+          capLift: 0.012,
+          duration: 0.07,
+          ease: 'power1.out',
+        },
+        T + 3.19
+      )
+      .to(
+        s,
+        {
+          capLift: 0,
+          duration: 0.09,
+          ease: 'bounce.out',
+        },
+        T + 3.26
+      );
 
     // Camera glides back smoothly to front hero composition
     tl.to(
@@ -346,10 +506,10 @@ export function OpeningDirector({
         duration: 1.1,
         ease: 'power2.inOut',
       },
-      2.2
+      T + 2.2
     );
 
-    // 3.3s – 4.5s: FINAL BOTTLE SETTLING HERO SHOT
+    // Final hero settle + specular light sweep across bottle & label
     tl.to(
       s,
       {
@@ -360,11 +520,24 @@ export function OpeningDirector({
         duration: 1.2,
         ease: 'power2.out',
       },
-      3.3
+      T + 3.3
+    );
+
+    tl.to(
+      s,
+      {
+        lightSweepProgress: 1,
+        duration: SCENE_CONFIG.animation.lightSweepDuration,
+        ease: 'power1.inOut',
+      },
+      T + 3.6
     );
 
     tl.duration(OPENING_TOTAL_DURATION);
     tlRef.current = tl;
+    if (reducedMotion) {
+      tl.progress(1);
+    }
     syncTick();
 
     return () => {
@@ -374,26 +547,70 @@ export function OpeningDirector({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Start the 4.5s intro only once bottle textures & shaders are ready (prevents lag on first play)
+  // Start the intro only once bottle textures & shaders are ready
   useEffect(() => {
     if (!ready || !autoPlay || hasAutoPlayedRef.current || !tlRef.current) return;
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReducedMotion) return;
+    if (reducedMotion) {
+      hasAutoPlayedRef.current = true;
+      if (motionRef) {
+        motionRef.current.isTimelineCompleted = true;
+      }
+      onPhaseChange('COMPLETED');
+      onPlayingChange(false);
+      return;
+    }
 
     hasAutoPlayedRef.current = true;
     cameraOwnedByAnimRef.current = true;
+    if (motionRef) {
+      motionRef.current.isPaused = false;
+      motionRef.current.isTimelinePlaying = true;
+      motionRef.current.isTimelineCompleted = false;
+    }
     onPlayingChange(true);
     tlRef.current.play(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, autoPlay]);
 
-  // Re-apply responsive camera on viewport resize or while timeline is playing
-  useFrame(() => {
-    if (cameraOwnedByAnimRef.current) {
+  // Frame loop: responsive camera + post-intro idle bob/rotation + cursor parallax tilt
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05);
+    const m = motionRef?.current;
+    const tl = tlRef.current;
+    const isPaused = m?.isPaused ?? false;
+    const isActive = tl?.isActive() ?? false;
+    const scrollActive = m?.scrollActive ?? false;
+
+    if (cameraOwnedByAnimRef.current || scrollActive) {
       applyCamera();
     }
+
+    // Idle motion runs gently after timeline completes (and stops when paused)
+    let idleBobY = 0;
+    if (!reducedMotion && !isPaused && !isActive && (m?.isTimelineCompleted || (tl && tl.progress() >= 0.99))) {
+      idleTimeRef.current += dt;
+      idleBobY =
+        Math.sin(idleTimeRef.current * SCENE_CONFIG.animation.idleBobSpeed) *
+        SCENE_CONFIG.animation.idleBobAmplitude;
+      if (!scrollActive) {
+        idleRotYRef.current += dt * SCENE_CONFIG.animation.idleRotateSpeed;
+      }
+    }
+
+    // Subtle cursor-based tilt parallax
+    const targetTiltX =
+      reducedMotion || isPaused || scrollActive
+        ? 0
+        : -(m?.pointerY ?? 0) * SCENE_CONFIG.animation.cursorTiltStrength;
+    const targetTiltZ =
+      reducedMotion || isPaused || scrollActive
+        ? 0
+        : -(m?.pointerX ?? 0) * SCENE_CONFIG.animation.cursorTiltStrength * 0.7;
+    const tiltLerp = Math.min(1, dt * 6);
+    smoothTiltXRef.current += (targetTiltX - smoothTiltXRef.current) * tiltLerp;
+    smoothTiltZRef.current += (targetTiltZ - smoothTiltZRef.current) * tiltLerp;
+
+    applyObjects(idleBobY, smoothTiltXRef.current, smoothTiltZRef.current);
   });
 
   useImperativeHandle(
@@ -402,8 +619,15 @@ export function OpeningDirector({
       play: () => {
         const tl = tlRef.current;
         if (!tl) return;
+        if (motionRef) {
+          motionRef.current.isPaused = false;
+          motionRef.current.isTimelinePlaying = true;
+        }
         cameraOwnedByAnimRef.current = true;
         if (tl.progress() >= 0.999) {
+          idleRotYRef.current = 0;
+          idleTimeRef.current = 0;
+          if (motionRef) motionRef.current.isTimelineCompleted = false;
           tl.progress(0);
         }
         onPlayingChange(true);
@@ -412,13 +636,24 @@ export function OpeningDirector({
       pause: () => {
         const tl = tlRef.current;
         if (!tl) return;
+        if (motionRef) {
+          motionRef.current.isPaused = true;
+          motionRef.current.isTimelinePlaying = false;
+        }
         tl.pause();
         onPlayingChange(false);
       },
       replay: () => {
         const tl = tlRef.current;
         if (!tl) return;
+        idleRotYRef.current = 0;
+        idleTimeRef.current = 0;
         cameraOwnedByAnimRef.current = true;
+        if (motionRef) {
+          motionRef.current.isPaused = false;
+          motionRef.current.isTimelinePlaying = true;
+          motionRef.current.isTimelineCompleted = false;
+        }
         Object.assign(stateRef.current, INITIAL_STATE);
         tl.pause(0);
         syncTick();
@@ -428,7 +663,14 @@ export function OpeningDirector({
       reset: () => {
         const tl = tlRef.current;
         if (!tl) return;
+        idleRotYRef.current = 0;
+        idleTimeRef.current = 0;
         cameraOwnedByAnimRef.current = true;
+        if (motionRef) {
+          motionRef.current.isPaused = false;
+          motionRef.current.isTimelinePlaying = false;
+          motionRef.current.isTimelineCompleted = false;
+        }
         tl.pause(0);
         Object.assign(stateRef.current, INITIAL_STATE);
         syncTick();
@@ -439,7 +681,13 @@ export function OpeningDirector({
       seek: (progress: number) => {
         const tl = tlRef.current;
         if (!tl) return;
+        idleRotYRef.current = 0;
         cameraOwnedByAnimRef.current = true;
+        if (motionRef) {
+          motionRef.current.isPaused = true;
+          motionRef.current.isTimelinePlaying = false;
+          motionRef.current.isTimelineCompleted = progress >= 0.99;
+        }
         tl.pause();
         onPlayingChange(false);
         tl.progress(Math.max(0, Math.min(1, progress)));
@@ -447,13 +695,35 @@ export function OpeningDirector({
       },
       releaseCamera: () => {
         cameraOwnedByAnimRef.current = false;
+        if (motionRef) {
+          motionRef.current.isTimelinePlaying = false;
+        }
         if (tlRef.current?.isActive()) {
           tlRef.current.pause();
           onPlayingChange(false);
         }
       },
+      alignForPreset: () => {
+        // Smoothly unwind any accumulated idle rotation so Front/3/4/Side/Back face exact label angles
+        const twoPi = Math.PI * 2;
+        const remainder = ((idleRotYRef.current % twoPi) + twoPi) % twoPi;
+        const target =
+          remainder > Math.PI
+            ? idleRotYRef.current + (twoPi - remainder)
+            : idleRotYRef.current - remainder;
+        gsap.to(idleRotYRef, {
+          current: target,
+          duration: SCENE_CONFIG.animation.presetEaseDuration,
+          ease: 'power3.inOut',
+        });
+      },
+      setIdlePaused: (paused: boolean) => {
+        if (motionRef) {
+          motionRef.current.isPaused = paused;
+        }
+      },
     }),
-    [onPhaseChange, onPlayingChange]
+    [motionRef, onPhaseChange, onPlayingChange]
   );
 
   return null;

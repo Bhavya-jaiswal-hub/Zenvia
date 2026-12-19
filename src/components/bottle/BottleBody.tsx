@@ -1,6 +1,31 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { BOTTLE_DIMS } from './bottleDimensions';
+import { QualityTier, SCENE_CONFIG } from '../../config/sceneConfig';
+import type { SharedSceneMotion } from '../animation/motionState';
+
+interface BottleBodyProps {
+  qualityTier?: QualityTier;
+  motionRef?: React.MutableRefObject<SharedSceneMotion>;
+  reducedMotion?: boolean;
+}
+
+interface BubbleSeed {
+  radius: number;
+  angle: number;
+  yStart: number;
+  yEnd: number;
+  speed: number;
+  phase: number;
+  scale: number;
+  wobble: number;
+}
+
+function seeded(n: number): number {
+  const x = Math.sin(n * 137.7 + 29.3) * 43758.5453;
+  return x - Math.floor(x);
+}
 
 /**
  * Generates smooth LatheGeometry points for the outer PET bottle body & neck.
@@ -92,7 +117,6 @@ function createWaterProfile(): THREE.Vector2[] {
     [0.0, 2.282],
   ];
 
-  // Keep slight inset from inner PET wall
   const pts = raw.map(([x, y]) => new THREE.Vector2(Math.max(0, x > 0.01 ? x - inset * 0.15 : 0), y));
   const curve = new THREE.SplineCurve(pts);
   return curve.getPoints(96);
@@ -120,8 +144,36 @@ function createNeckThreadGeometry(): THREE.TubeGeometry {
   return new THREE.TubeGeometry(curve, 64, 0.007, 6, false);
 }
 
-export function BottleBody() {
-  const { bodyGeo, waterGeo, threadGeo } = useMemo(() => {
+export function BottleBody({
+  qualityTier = 'high',
+  motionRef,
+  reducedMotion = false,
+}: BottleBodyProps) {
+  const bubbleCount = SCENE_CONFIG.qualityPresets[qualityTier].bottleBubbles;
+  const meniscusPrimaryRef = useRef<THREE.Mesh>(null);
+  const meniscusUpperRef = useRef<THREE.Mesh>(null);
+  const bubblesRef = useRef<THREE.InstancedMesh>(null);
+
+  const sloshUniformsRef = useRef({
+    uTime: { value: 0 },
+    uSlosh: { value: 0.008 },
+    uTiltX: { value: 0 },
+    uTiltZ: { value: 0 },
+  });
+  const prevRotRef = useRef(0);
+  const smoothSloshRef = useRef(0.008);
+  const simTimeRef = useRef(0);
+
+  const {
+    bodyGeo,
+    waterGeo,
+    threadGeo,
+    waterMat,
+    bubbleGeo,
+    bubbleMat,
+    bubbleSeeds,
+    dummy,
+  } = useMemo(() => {
     const bodyProfile = createBottleProfile();
     const bGeo = new THREE.LatheGeometry(bodyProfile, 90);
 
@@ -135,9 +187,8 @@ export function BottleBody() {
         const r = Math.hypot(x, z);
         if (r > 0.08) {
           const theta = Math.atan2(z, x);
-          const blend = Math.sin(((0.16 - y) / 0.16) * Math.PI); // 0 at y=0.16, peak at heel
+          const blend = Math.sin(((0.16 - y) / 0.16) * Math.PI);
           const lobe = Math.cos(5 * theta);
-          // Push feet slightly down/out and valleys slightly inward
           const radialDelta = lobe * 0.016 * blend;
           const yDelta = -Math.max(0, lobe) * 0.010 * blend;
           const scale = (r + radialDelta) / r;
@@ -153,8 +204,144 @@ export function BottleBody() {
 
     const tGeo = createNeckThreadGeometry();
 
-    return { bodyGeo: bGeo, waterGeo: wGeo, threadGeo: tGeo };
-  }, []);
+    const waterCfg = SCENE_CONFIG.materials.water;
+    const wMat = new THREE.MeshPhysicalMaterial({
+      color: waterCfg.color,
+      transparent: true,
+      opacity: waterCfg.opacity,
+      ior: waterCfg.ior,
+      roughness: waterCfg.roughness,
+      metalness: 0.0,
+      reflectivity: 0.88,
+      clearcoat: waterCfg.clearcoat,
+      clearcoatRoughness: 0.02,
+      envMapIntensity: waterCfg.envMapIntensity,
+      depthWrite: false,
+    });
+
+    // Subtle slosh & wave ripple along the top water surface
+    wMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = sloshUniformsRef.current.uTime;
+      shader.uniforms.uSlosh = sloshUniformsRef.current.uSlosh;
+      shader.uniforms.uTiltX = sloshUniformsRef.current.uTiltX;
+      shader.uniforms.uTiltZ = sloshUniformsRef.current.uTiltZ;
+
+      shader.vertexShader =
+        `
+        uniform float uTime;
+        uniform float uSlosh;
+        uniform float uTiltX;
+        uniform float uTiltZ;
+        ` +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `
+          #include <begin_vertex>
+          float surfaceMask = smoothstep(2.05, 2.285, transformed.y);
+          float wave = sin(transformed.x * 7.0 + uTime * 3.4) * cos(transformed.z * 6.5 - uTime * 2.8);
+          float tilt = transformed.x * uTiltX + transformed.z * uTiltZ;
+          transformed.y += surfaceMask * (tilt + wave * uSlosh);
+          `
+        );
+    };
+    wMat.customProgramCacheKey = () => 'zenvia-water-slosh-v1';
+
+    const bubGeo = new THREE.SphereGeometry(1, 8, 8);
+    const bubMat = new THREE.MeshPhysicalMaterial({
+      color: '#e8f8ff',
+      transparent: true,
+      opacity: 0.56,
+      roughness: 0.05,
+      clearcoat: 1.0,
+      envMapIntensity: 1.5,
+      depthWrite: false,
+    });
+
+    const seeds: BubbleSeed[] = [];
+    for (let i = 0; i < bubbleCount; i++) {
+      seeds.push({
+        radius: 0.06 + seeded(i * 6 + 1) * 0.34,
+        angle: seeded(i * 6 + 2) * Math.PI * 2,
+        yStart: 0.14 + seeded(i * 6 + 3) * 0.35,
+        yEnd: 2.22,
+        speed: 0.08 + seeded(i * 6 + 4) * 0.12,
+        phase: seeded(i * 6 + 5),
+        scale: 0.0045 + seeded(i * 6 + 6) * 0.0065,
+        wobble: 1.2 + seeded(i * 6 + 7) * 2.0,
+      });
+    }
+
+    return {
+      bodyGeo: bGeo,
+      waterGeo: wGeo,
+      threadGeo: tGeo,
+      waterMat: wMat,
+      bubbleGeo: bubGeo,
+      bubbleMat: bubMat,
+      bubbleSeeds: seeds,
+      dummy: new THREE.Object3D(),
+    };
+  }, [bubbleCount]);
+
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05);
+    const m = motionRef?.current;
+    if (!m?.isPaused && !reducedMotion) {
+      simTimeRef.current += dt;
+    }
+    const t = simTimeRef.current;
+
+    // Derive gentle liquid slosh from bottle rotation angular velocity + timeline splash
+    const curRot = (m?.bottleRotY ?? 0) + (m?.scrollRotY ?? 0);
+    const rotVel = Math.abs(curRot - prevRotRef.current) / Math.max(dt, 0.001);
+    prevRotRef.current = curRot;
+
+    const targetSlosh = reducedMotion
+      ? 0
+      : Math.min(0.022, 0.005 + rotVel * 0.004 + (m?.sloshIntensity ?? 0) * 0.015);
+    smoothSloshRef.current += (targetSlosh - smoothSloshRef.current) * Math.min(1, dt * 6);
+
+    const slosh = smoothSloshRef.current;
+    const tiltX = reducedMotion ? 0 : Math.sin(t * 2.4) * slosh * 2.1;
+    const tiltZ = reducedMotion ? 0 : Math.cos(t * 2.0) * slosh * 2.1;
+
+    sloshUniformsRef.current.uTime.value = t;
+    sloshUniformsRef.current.uSlosh.value = slosh;
+    sloshUniformsRef.current.uTiltX.value = tiltX;
+    sloshUniformsRef.current.uTiltZ.value = tiltZ;
+
+    // Synchronize meniscus toruses with surface slosh
+    if (meniscusPrimaryRef.current) {
+      meniscusPrimaryRef.current.rotation.set(Math.PI / 2 + tiltZ * 0.45, 0, -tiltX * 0.45);
+    }
+    if (meniscusUpperRef.current) {
+      meniscusUpperRef.current.rotation.set(Math.PI / 2 + tiltZ * 0.45, 0, -tiltX * 0.45);
+    }
+
+    // Update rising internal spring bubbles
+    if (bubblesRef.current && bubbleCount > 0) {
+      for (let i = 0; i < bubbleCount; i++) {
+        const b = bubbleSeeds[i];
+        const u = (b.phase + t * b.speed) % 1;
+        const y = b.yStart + u * (b.yEnd - b.yStart);
+        // Taper radius gently as bubbles enter the shoulder dome above y=1.95
+        const shoulderScale = y > 1.95 ? Math.max(0.35, 1 - (y - 1.95) * 1.1) : 1;
+        const r = b.radius * shoulderScale;
+        const ang = b.angle + Math.sin(t * b.wobble + b.phase * 6.28) * 0.14;
+
+        const fade = Math.min(1, u / 0.1) * Math.min(1, (1 - u) / 0.12);
+        const s = b.scale * (0.5 + 0.5 * fade);
+
+        dummy.position.set(Math.cos(ang) * r, y, Math.sin(ang) * r);
+        dummy.scale.set(s, s * 1.12, s);
+        dummy.updateMatrix();
+        bubblesRef.current.setMatrixAt(i, dummy.matrix);
+      }
+      bubblesRef.current.instanceMatrix.needsUpdate = true;
+    }
+  });
+
+  const petCfg = SCENE_CONFIG.materials.pet;
 
   return (
     <group name="bottle-body-group">
@@ -162,23 +349,23 @@ export function BottleBody() {
       <mesh name="pet-bottle-body" geometry={bodyGeo} castShadow receiveShadow>
         <meshPhysicalMaterial
           color="#ffffff"
-          transmission={0.96}
+          transmission={petCfg.transmission}
           opacity={1}
           transparent
-          ior={1.49}
-          thickness={0.065}
-          roughness={0.038}
+          ior={petCfg.ior}
+          thickness={petCfg.thickness}
+          roughness={petCfg.roughness}
           metalness={0.0}
-          reflectivity={0.65}
-          clearcoat={1.0}
-          clearcoatRoughness={0.03}
-          iridescence={0.06}
+          reflectivity={petCfg.reflectivity}
+          clearcoat={petCfg.clearcoat}
+          clearcoatRoughness={petCfg.clearcoatRoughness}
+          iridescence={0.05}
           iridescenceIOR={1.3}
           specularIntensity={1.0}
           specularColor="#ffffff"
-          attenuationColor="#f2f9ff"
-          attenuationDistance={18.0}
-          envMapIntensity={1.25}
+          attenuationColor={petCfg.attenuationColor}
+          attenuationDistance={petCfg.attenuationDistance}
+          envMapIntensity={petCfg.envMapIntensity}
           side={THREE.FrontSide}
         />
       </mesh>
@@ -189,33 +376,33 @@ export function BottleBody() {
           color="#f4faff"
           transparent
           opacity={0.44}
-          ior={1.49}
-          roughness={0.07}
+          ior={petCfg.ior}
+          roughness={0.06}
           clearcoat={0.95}
-          envMapIntensity={1.15}
-          depthWrite={false}
-        />
-      </mesh>
-
-      {/* Internal Purified Water Volume */}
-      <mesh name="water-volume" geometry={waterGeo}>
-        <meshPhysicalMaterial
-          color="#dff3ff"
-          transparent
-          opacity={0.11}
-          ior={1.333}
-          roughness={0.015}
-          metalness={0.0}
-          reflectivity={0.85}
-          clearcoat={0.95}
-          clearcoatRoughness={0.02}
           envMapIntensity={1.2}
           depthWrite={false}
         />
       </mesh>
 
+      {/* Internal Purified Water Volume with Slosh */}
+      <mesh name="water-volume" geometry={waterGeo} material={waterMat} />
+
+      {/* Rising Internal Spring Water Bubbles */}
+      {bubbleCount > 0 && (
+        <instancedMesh
+          ref={bubblesRef}
+          name="water-bubbles"
+          args={[bubbleGeo, bubbleMat, bubbleCount]}
+          frustumCulled={false}
+        />
+      )}
+
       {/* Water Meniscus Rim at Fill Line (primary + fine upper catchlight) */}
-      <mesh position={[0, BOTTLE_DIMS.waterTopY, 0]} rotation={[Math.PI / 2, 0, 0]}>
+      <mesh
+        ref={meniscusPrimaryRef}
+        position={[0, BOTTLE_DIMS.waterTopY, 0]}
+        rotation={[Math.PI / 2, 0, 0]}
+      >
         <torusGeometry args={[0.398, 0.0052, 12, 64]} />
         <meshPhysicalMaterial
           color="#ffffff"
@@ -227,7 +414,11 @@ export function BottleBody() {
           depthWrite={false}
         />
       </mesh>
-      <mesh position={[0, BOTTLE_DIMS.waterTopY + 0.0045, 0]} rotation={[Math.PI / 2, 0, 0]}>
+      <mesh
+        ref={meniscusUpperRef}
+        position={[0, BOTTLE_DIMS.waterTopY + 0.0045, 0]}
+        rotation={[Math.PI / 2, 0, 0]}
+      >
         <torusGeometry args={[0.399, 0.0022, 8, 64]} />
         <meshPhysicalMaterial
           color="#e6f6ff"

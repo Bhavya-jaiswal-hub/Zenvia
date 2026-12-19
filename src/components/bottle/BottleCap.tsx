@@ -1,6 +1,7 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { BOTTLE_DIMS } from './bottleDimensions';
+import { SCENE_CONFIG } from '../../config/sceneConfig';
 
 export interface BottleCapRig {
   /** Upper cap shell + 72 vertical grip ribs (unscrews & lifts) */
@@ -97,19 +98,20 @@ export const BottleCap = forwardRef<BottleCapRig, BottleCapProps>(
       // Single tamper-evident bridge tab (instanced 12x in the gap)
       const tGeo = new THREE.BoxGeometry(0.005, BOTTLE_DIMS.capGapY + 0.002, 0.008);
 
-      // Sky-blue HDPE/PP plastic material with crisp groove highlights (non-metallic, non-emissive)
+      // Glossy teal/aqua HDPE/PP plastic material with crisp groove highlights
+      const capCfg = SCENE_CONFIG.materials.cap;
       const mat = new THREE.MeshPhysicalMaterial({
-        color: '#52bff5',
-        roughness: 0.26,
+        color: capCfg.color,
+        roughness: capCfg.roughness,
         metalness: 0.0,
-        clearcoat: 0.32,
-        clearcoatRoughness: 0.24,
-        sheen: 0.18,
-        sheenRoughness: 0.45,
-        sheenColor: '#bce8ff',
-        specularIntensity: 0.75,
-        reflectivity: 0.5,
-        envMapIntensity: 1.0,
+        clearcoat: capCfg.clearcoat,
+        clearcoatRoughness: capCfg.clearcoatRoughness,
+        sheen: 0.2,
+        sheenRoughness: 0.4,
+        sheenColor: '#cceeff',
+        specularIntensity: 0.85,
+        reflectivity: 0.58,
+        envMapIntensity: capCfg.envMapIntensity,
       });
 
       return {

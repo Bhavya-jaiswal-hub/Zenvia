@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { useTexture } from '@react-three/drei';
 import { BOTTLE_DIMS } from './bottleDimensions';
+import { SCENE_CONFIG } from '../../config/sceneConfig';
 
 /**
  * Separate front & back sticker labels wrapped onto curved cylindrical arcs.
@@ -9,8 +10,8 @@ import { BOTTLE_DIMS } from './bottleDimensions';
  */
 export function BottleLabels() {
   const [frontTex, backTex] = useTexture([
-    '/textures/zenvia-label-front.png',
-    '/textures/zenvia-label-back.png',
+    '/textures/zenvia-label-front.webp',
+    '/textures/zenvia-label-back.webp',
   ]);
 
   useMemo(() => {
@@ -59,6 +60,8 @@ export function BottleLabels() {
     };
   }, []);
 
+  const labelCfg = SCENE_CONFIG.materials.label;
+
   return (
     <group name="bottle-labels-group">
       {/* Front Die-Cut Label */}
@@ -67,11 +70,11 @@ export function BottleLabels() {
           map={frontTex}
           transparent
           alphaTest={0.15}
-          roughness={0.36}
+          roughness={labelCfg.frontRoughness}
           metalness={0.0}
-          clearcoat={0.18}
-          clearcoatRoughness={0.32}
-          envMapIntensity={0.55}
+          clearcoat={labelCfg.clearcoat}
+          clearcoatRoughness={0.28}
+          envMapIntensity={labelCfg.envMapIntensity}
           polygonOffset
           polygonOffsetFactor={-1}
           side={THREE.FrontSide}
@@ -84,11 +87,11 @@ export function BottleLabels() {
           map={backTex}
           transparent
           alphaTest={0.15}
-          roughness={0.40}
+          roughness={labelCfg.backRoughness}
           metalness={0.0}
-          clearcoat={0.15}
-          clearcoatRoughness={0.35}
-          envMapIntensity={0.5}
+          clearcoat={labelCfg.clearcoat * 0.85}
+          clearcoatRoughness={0.32}
+          envMapIntensity={labelCfg.envMapIntensity * 0.9}
           polygonOffset
           polygonOffsetFactor={-1}
           side={THREE.FrontSide}

@@ -14,4 +14,6 @@ export interface OpeningController {
   reset: () => void;
   seek: (progress: number) => void;
   releaseCamera: () => void;
+  alignForPreset: () => void;
+  setIdlePaused?: (paused: boolean) => void;
 }
