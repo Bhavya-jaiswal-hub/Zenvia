@@ -89,7 +89,7 @@ function createBottleProfile(): THREE.Vector2[] {
   ];
 
   const curve = new THREE.SplineCurve(raw.map(([x, y]) => new THREE.Vector2(x, y)));
-  return curve.getPoints(160);
+  return curve.getPoints(96);
 }
 
 /**
@@ -119,7 +119,7 @@ function createWaterProfile(): THREE.Vector2[] {
 
   const pts = raw.map(([x, y]) => new THREE.Vector2(Math.max(0, x > 0.01 ? x - inset * 0.15 : 0), y));
   const curve = new THREE.SplineCurve(pts);
-  return curve.getPoints(96);
+  return curve.getPoints(64);
 }
 
 /**
@@ -175,7 +175,7 @@ export function BottleBody({
     dummy,
   } = useMemo(() => {
     const bodyProfile = createBottleProfile();
-    const bGeo = new THREE.LatheGeometry(bodyProfile, 90);
+    const bGeo = new THREE.LatheGeometry(bodyProfile, 56);
 
     // Sculpt subtle 5-lobe petaloid PET base feet below y = 0.16 without altering upper geometry
     const pos = bGeo.attributes.position;
@@ -199,7 +199,7 @@ export function BottleBody({
     bGeo.computeVertexNormals();
 
     const waterProfile = createWaterProfile();
-    const wGeo = new THREE.LatheGeometry(waterProfile, 64);
+    const wGeo = new THREE.LatheGeometry(waterProfile, 44);
     wGeo.computeVertexNormals();
 
     const tGeo = createNeckThreadGeometry();
@@ -346,7 +346,7 @@ export function BottleBody({
   return (
     <group name="bottle-body-group">
       {/* Clear Transparent PET Plastic Body & Neck */}
-      <mesh name="pet-bottle-body" geometry={bodyGeo} castShadow receiveShadow>
+      <mesh name="pet-bottle-body" geometry={bodyGeo}>
         <meshPhysicalMaterial
           color="#ffffff"
           transmission={petCfg.transmission}

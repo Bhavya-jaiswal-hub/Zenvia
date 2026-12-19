@@ -1,7 +1,6 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import {
-  AdaptiveDpr,
   Environment,
   Lightformer,
   OrbitControls,
@@ -74,10 +73,8 @@ export interface StudioPreviewProps {
 
 function StudioLighting({
   backdrop,
-  shadowMapSize,
 }: {
   backdrop: StudioBackdrop;
-  shadowMapSize: number;
 }) {
   const isLight = backdrop === 'light';
   return (
@@ -89,8 +86,6 @@ function StudioLighting({
         position={[3.8, 5.8, 4.8]}
         intensity={isLight ? 1.4 : 1.55}
         color="#ffffff"
-        castShadow
-        shadow-mapSize={[shadowMapSize, shadowMapSize]}
       />
       <directionalLight position={[-4.8, 2.8, 2.0]} intensity={isLight ? 0.8 : 0.95} color="#e8f4ff" />
       <directionalLight position={[-3.2, 3.6, -4.5]} intensity={isLight ? 0.9 : 1.85} color="#8fe0ff" />
@@ -291,11 +286,9 @@ function SceneRig({
     onBottleReady?.();
   };
 
-  const presetSettings = SCENE_CONFIG.qualityPresets[qualityTier];
-
   return (
     <>
-      <StudioLighting backdrop={backdrop} shadowMapSize={presetSettings.shadowMapSize} />
+      <StudioLighting backdrop={backdrop} />
 
       <LightSweepRig motionRef={motionRef} reducedMotion={reducedMotion} />
 
@@ -413,7 +406,6 @@ export function StudioPreview({
       />
 
       <Canvas
-        shadows
         dpr={[1, dprMax]}
         camera={{ position: [0, 0.28, 8.8], fov: 32, near: 0.1, far: 60 }}
         gl={{
@@ -432,7 +424,6 @@ export function StudioPreview({
             );
           }}
         />
-        <AdaptiveDpr pixelated />
         <SceneRig
           preset={preset}
           presetTrigger={presetTrigger}

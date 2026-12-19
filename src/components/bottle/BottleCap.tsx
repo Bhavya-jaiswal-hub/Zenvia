@@ -179,15 +179,11 @@ export const BottleCap = forwardRef<BottleCapRig, BottleCapProps>(
             name="cap-shell"
             geometry={capShellGeo}
             material={plasticMat}
-            castShadow
-            receiveShadow
           />
           <instancedMesh
             ref={ribsRef}
             name="cap-grip-ribs"
             args={[ribGeo, plasticMat, RIB_COUNT]}
-            castShadow
-            receiveShadow
           />
         </group>
 
@@ -197,8 +193,6 @@ export const BottleCap = forwardRef<BottleCapRig, BottleCapProps>(
             name="cap-tamper-band"
             geometry={tamperBandGeo}
             material={plasticMat}
-            castShadow
-            receiveShadow
           />
           <instancedMesh
             ref={tabsRef}

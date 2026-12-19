@@ -101,18 +101,23 @@ export function StudioFloor({
         uniforms: {
           uColorCenter: { value: new THREE.Color('#0c223b') },
           uColorEdge: { value: new THREE.Color('#071222') },
-          uAlpha: { value: 0.55 },
+          uReflectTint: { value: new THREE.Color('#47b6ec') },
+          uAlpha: { value: 0.65 },
         },
         vertexShader: CAUSTICS_VERTEX,
         fragmentShader: /* glsl */ `
           uniform vec3 uColorCenter;
           uniform vec3 uColorEdge;
+          uniform vec3 uReflectTint;
           uniform float uAlpha;
           varying vec2 vUv;
           void main() {
-            float r = length((vUv - 0.5) * 2.0);
-            float fade = smoothstep(1.0, 0.15, r);
-            vec3 col = mix(uColorEdge, uColorCenter, fade);
+            vec2 c = (vUv - 0.5) * 2.0;
+            float r = length(c);
+            float fade = smoothstep(1.0, 0.12, r);
+            // Soft blurred pseudo-reflection streak directly behind/under bottle
+            float refl = exp(-dot(c * vec2(2.6, 1.5), c * vec2(2.6, 1.5))) * 0.32;
+            vec3 col = mix(uColorEdge, uColorCenter, fade) + uReflectTint * refl;
             gl_FragColor = vec4(col, fade * uAlpha);
           }
         `,
@@ -131,9 +136,10 @@ export function StudioFloor({
       ? 0.18
       : SCENE_CONFIG.environment.causticsOpacity;
 
-    fallbackFloorMat.uniforms.uColorCenter.value.set(isLight ? '#d8e6f3' : '#0f2b48');
+    fallbackFloorMat.uniforms.uColorCenter.value.set(isLight ? '#d8e6f3' : '#102e4d');
     fallbackFloorMat.uniforms.uColorEdge.value.set(isLight ? '#edf3f9' : '#071222');
-    fallbackFloorMat.uniforms.uAlpha.value = isLight ? 0.35 : 0.62;
+    fallbackFloorMat.uniforms.uReflectTint.value.set(isLight ? '#89bee3' : '#47b6ec');
+    fallbackFloorMat.uniforms.uAlpha.value = isLight ? 0.35 : 0.66;
   });
 
   const shadowColor = isLight ? '#5e738a' : '#020812';

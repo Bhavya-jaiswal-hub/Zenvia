@@ -194,12 +194,7 @@ export function OpeningDirector({
     const s = stateRef.current;
     const aspect = sizeRef.current.width / Math.max(1, sizeRef.current.height);
     const persp = camera as THREE.PerspectiveCamera;
-    const baseFov = 32;
-    const targetFov = baseFov + (scrollActive ? 0 : s.camFovOffset);
-    if (Math.abs(persp.fov - targetFov) > 0.01) {
-      persp.fov = targetFov;
-      persp.updateProjectionMatrix();
-    }
+    const baseFov = persp.fov || 32;
 
     const baseZ = computeResponsiveCameraZ(baseFov, aspect);
     const camZ =
@@ -219,9 +214,7 @@ export function OpeningDirector({
     }
   };
 
-  const syncTick = () => {
-    applyObjects(0, smoothTiltXRef.current, smoothTiltZRef.current);
-    applyCamera();
+  const syncProgressOnly = () => {
     const tl = tlRef.current;
     if (!tl) return;
     const t = tl.time();
@@ -233,13 +226,19 @@ export function OpeningDirector({
     }
   };
 
+  const syncTick = () => {
+    applyObjects(0, smoothTiltXRef.current, smoothTiltZRef.current);
+    applyCamera();
+    syncProgressOnly();
+  };
+
   useEffect(() => {
     const s = stateRef.current;
     Object.assign(s, reducedMotion ? REDUCED_SETTLED_STATE : INITIAL_STATE);
 
     const tl = gsap.timeline({
       paused: true,
-      onUpdate: syncTick,
+      onUpdate: syncProgressOnly,
       onComplete: () => {
         if (motionRef) {
           motionRef.current.isTimelinePlaying = false;

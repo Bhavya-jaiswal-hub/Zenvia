@@ -89,10 +89,7 @@ export function Effects({
   );
 
   return (
-    <EffectComposer
-      enableNormalPass={false}
-      multisampling={qualityTier === 'high' ? 4 : 0}
-    >
+    <EffectComposer enableNormalPass={false} multisampling={0}>
       {effects}
     </EffectComposer>
   );

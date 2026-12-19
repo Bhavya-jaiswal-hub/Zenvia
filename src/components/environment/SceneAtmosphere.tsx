@@ -46,53 +46,62 @@ const MIST_VERTEX = /* glsl */ `
 `;
 
 const MIST_FRAGMENT = /* glsl */ `
+  uniform sampler2D uNoiseMap;
   uniform float uTime;
   uniform float uOpacity;
   uniform float uSeed;
   uniform vec3 uColor;
   varying vec2 vUv;
 
-  float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-  }
-
-  float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
-      mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
-      u.y
-    );
-  }
-
-  float fbm(vec2 p) {
-    float v = 0.0;
-    float a = 0.5;
-    for (int i = 0; i < 4; i++) {
-      v += a * noise(p);
-      p *= 2.03;
-      a *= 0.5;
-    }
-    return v;
-  }
-
   void main() {
-    vec2 uv = vUv;
-    vec2 flow = vec2(uTime * 0.045 + uSeed, sin(uTime * 0.03 + uSeed) * 0.15);
-    float n1 = fbm(uv * vec2(3.2, 2.1) + flow);
-    float n2 = fbm(uv * vec2(5.4, 3.0) - flow * 0.65);
-    float mist = smoothstep(0.32, 0.85, n1 * 0.65 + n2 * 0.35);
+    vec2 flow = vec2(uTime * 0.022 + uSeed * 0.13, sin(uTime * 0.015 + uSeed) * 0.04);
+    float n1 = texture2D(uNoiseMap, vUv * vec2(1.4, 1.0) + flow).r;
+    float n2 = texture2D(uNoiseMap, vUv * vec2(2.1, 1.4) - flow * 0.6).r;
+    float mist = smoothstep(0.30, 0.86, n1 * 0.65 + n2 * 0.35);
 
-    // Soft elliptical edge fade so plane edges are completely invisible
-    float edgeX = smoothstep(0.0, 0.25, uv.x) * smoothstep(1.0, 0.75, uv.x);
-    float edgeY = smoothstep(0.0, 0.30, uv.y) * smoothstep(1.0, 0.68, uv.y);
+    float edgeX = smoothstep(0.0, 0.25, vUv.x) * smoothstep(1.0, 0.75, vUv.x);
+    float edgeY = smoothstep(0.0, 0.30, vUv.y) * smoothstep(1.0, 0.68, vUv.y);
     float alpha = mist * edgeX * edgeY * uOpacity;
 
     gl_FragColor = vec4(uColor, alpha);
   }
 `;
+
+function createSeamlessMistTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#555555';
+  ctx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 65; i++) {
+    const cx = seeded(i * 3 + 1) * size;
+    const cy = seeded(i * 3 + 2) * size;
+    const r = 18 + seeded(i * 3 + 3) * 28;
+    const bright = Math.floor(145 + seeded(i * 3 + 4) * 110);
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        const x = cx + ox;
+        const y = cy + oy;
+        if (x < -r || x > size + r || y < -r || y > size + r) continue;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, `rgba(${bright},${bright},${bright},0.22)`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
 
 const RAY_VERTEX = /* glsl */ `
   varying vec2 vUv;
@@ -212,6 +221,7 @@ export function SceneAtmosphere({
   );
 
   const mistMaterials = useMemo(() => {
+    const noiseTex = createSeamlessMistTexture();
     const configs = [
       { seed: 0.4, opacity: SCENE_CONFIG.environment.mistOpacity * 0.9 },
       { seed: 2.7, opacity: SCENE_CONFIG.environment.mistOpacity * 0.75 },
@@ -221,6 +231,7 @@ export function SceneAtmosphere({
       (cfg) =>
         new THREE.ShaderMaterial({
           uniforms: {
+            uNoiseMap: { value: noiseTex },
             uTime: { value: 0 },
             uOpacity: { value: cfg.opacity },
             uSeed: { value: cfg.seed },
@@ -276,8 +287,8 @@ export function SceneAtmosphere({
       if (isFg) {
         positions[i * 3] = (r1 - 0.5) * 4.2;
         positions[i * 3 + 1] = (r2 - 0.5) * 4.4;
-        positions[i * 3 + 2] = 1.4 + r3 * 1.4; // Foreground in front of bottle
-        sizes[i] = 28 + r4 * 34;
+        positions[i * 3 + 2] = 1.4 + r3 * 1.2; // Foreground in front of bottle
+        sizes[i] = 15 + r4 * 14;
         speeds[i] = 0.08 + r5 * 0.12;
         kinds[i] = 1;
       } else {
