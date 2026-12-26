@@ -44,7 +44,7 @@ export const OPENING_TOTAL_DURATION = SCENE_CONFIG.animation.totalDuration; // 5
 export function computeResponsiveCameraZ(fovDeg: number, aspect: number): number {
   const halfFovRad = (fovDeg * Math.PI) / 360;
   const tanHalf = Math.tan(halfFovRad);
-  const zForHeight = 5.05 / 2 / tanHalf;
+  const zForHeight = 3.50 / 2 / tanHalf;
   const zForWidth = 2.2 / 2 / (tanHalf * Math.max(aspect, 0.55));
   return Math.max(zForHeight, zForWidth);
 }
@@ -86,10 +86,10 @@ const INITIAL_STATE: AnimState = {
   tabsVisible: 1,
   splashProgress: 0,
   bottleRotY: 0,
-  camZoomFactor: 1.14,
+  camZoomFactor: 1.12,
   camXOffset: 0,
-  camY: 0.36,
-  targetY: 0.14,
+  camY: 0.24,
+  targetY: 0.08,
   camFovOffset: 2.5,
 };
 
@@ -98,8 +98,8 @@ const REDUCED_SETTLED_STATE: AnimState = {
   introRiseY: 0,
   introMistDensity: 0.25,
   camZoomFactor: 0.96,
-  camY: 0.18,
-  targetY: 0.08,
+  camY: 0.12,
+  targetY: 0.0,
   camFovOffset: 0,
 };
 
@@ -287,8 +287,8 @@ export function OpeningDirector({
     tl.to(
       s,
       {
-        camZoomFactor: 1.02,
-        camY: 0.28,
+        camZoomFactor: 1.00,
+        camY: 0.18,
         camFovOffset: 0.5,
         duration: 0.95,
         ease: 'power2.out',
@@ -296,13 +296,13 @@ export function OpeningDirector({
       0
     );
 
-    // T + 0.0s – T + 0.6s: Smooth hero framing settle
+    // T + 0.0s – T + 0.6s: Smooth hero framing settle (~85% resting height)
     tl.to(
       s,
       {
         camZoomFactor: 0.96,
-        camY: 0.24,
-        targetY: 0.16,
+        camY: 0.12,
+        targetY: 0.0,
         camFovOffset: 0,
         duration: 0.6,
         ease: 'power2.inOut',
@@ -377,14 +377,14 @@ export function OpeningDirector({
       T + 1.15
     );
 
-    // Subtle camera orbit & lift during opening
+    // Zoom out only while cap lifts & splashes so cap + droplets never clip
     tl.to(
       s,
       {
-        camXOffset: 0.58,
+        camXOffset: 0.36,
         camY: 0.40,
-        camZoomFactor: 0.98,
-        targetY: 0.22,
+        camZoomFactor: 1.24,
+        targetY: 0.26,
         duration: 0.9,
         ease: 'power2.inOut',
       },
@@ -494,14 +494,14 @@ export function OpeningDirector({
         T + 3.26
       );
 
-    // Camera glides back smoothly to front hero composition
+    // Camera glides back smoothly to 85% resting hero composition
     tl.to(
       s,
       {
-        camXOffset: 0.14,
-        camY: 0.22,
-        camZoomFactor: 0.96,
-        targetY: 0.10,
+        camXOffset: 0.08,
+        camY: 0.18,
+        camZoomFactor: 1.02,
+        targetY: 0.06,
         duration: 1.1,
         ease: 'power2.inOut',
       },
@@ -513,9 +513,9 @@ export function OpeningDirector({
       s,
       {
         camXOffset: 0,
-        camY: 0.18,
+        camY: 0.12,
         camZoomFactor: 0.96,
-        targetY: 0.08,
+        targetY: 0.0,
         duration: 1.2,
         ease: 'power2.out',
       },
@@ -658,6 +658,26 @@ export function OpeningDirector({
         syncTick();
         onPlayingChange(true);
         tl.play(0);
+      },
+      skip: () => {
+        const tl = tlRef.current;
+        if (!tl) return;
+        idleRotYRef.current = 0;
+        idleTimeRef.current = 0;
+        cameraOwnedByAnimRef.current = false;
+        if (motionRef) {
+          motionRef.current.isPaused = false;
+          motionRef.current.isTimelinePlaying = false;
+          motionRef.current.isTimelineCompleted = true;
+        }
+        tl.pause();
+        tl.progress(1);
+        syncTick();
+        onPlayingChange(false);
+        if (lastPhaseRef.current !== 'COMPLETED') {
+          lastPhaseRef.current = 'COMPLETED';
+          onPhaseChange('COMPLETED');
+        }
       },
       reset: () => {
         const tl = tlRef.current;

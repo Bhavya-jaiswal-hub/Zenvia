@@ -11,6 +11,7 @@ export interface OpeningController {
   play: () => void;
   pause: () => void;
   replay: () => void;
+  skip: () => void;
   reset: () => void;
   seek: (progress: number) => void;
   releaseCamera: () => void;
