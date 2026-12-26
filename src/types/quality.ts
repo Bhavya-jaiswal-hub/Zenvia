@@ -1,0 +1,36 @@
+export type QualityTestType = 'in-house' | 'external lab';
+
+export interface QualityParameter {
+  name: string;
+  value: string | number;
+  unit: string;
+  permittedLimit: string;
+}
+
+export interface QualityReport {
+  batches: string[];
+  manufacturingDate: string;
+  bestBefore: string;
+  testDate: string;
+  testType: QualityTestType;
+  labName: string;
+  parameters: QualityParameter[];
+  pdfPath: string;
+}
+
+export interface PurificationStep {
+  title: string;
+  description: string;
+}
+
+export interface BusinessContactConfig {
+  phone: string;
+  whatsapp: string;
+  email: string;
+}
+
+export interface BusinessConfig {
+  fssaiLicenceNumber: string;
+  purificationSteps: PurificationStep[];
+  contact: BusinessContactConfig;
+}

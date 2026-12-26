@@ -6,6 +6,7 @@ import {
   createInitialMotionState,
   type SharedSceneMotion,
 } from './components/animation/motionState';
+import { QualityReportSection } from './components/quality/QualityReportSection';
 
 function hasWebGLSupport(): boolean {
   if (typeof window === 'undefined') return true;
@@ -166,22 +167,9 @@ export function App() {
         </div>
       </section>
 
-      {/* Placeholder target sections for Steps 2-4 */}
+      {/* Quality Report & Placeholder Sections */}
       <main className="page-main">
-        <section
-          id="quality-report"
-          aria-labelledby="quality-heading"
-          className="placeholder-section"
-        >
-          <h2 id="quality-heading" className="section-heading">
-            Quality report
-          </h2>
-          <div className="card-elevated">
-            <p className="section-sub">
-              Batch quality report lookup will appear here.
-            </p>
-          </div>
-        </section>
+        <QualityReportSection />
 
         <section id="order" aria-labelledby="order-heading" className="placeholder-section">
           <h2 id="order-heading" className="section-heading">

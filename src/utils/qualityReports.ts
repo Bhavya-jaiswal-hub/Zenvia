@@ -1,0 +1,75 @@
+import type { PurificationStep, QualityReport, QualityTestType } from '../types/quality';
+
+/**
+ * Normalize a batch code for forgiving matching: ignores case and all extra spaces.
+ */
+export function normalizeBatchCode(value: string): string {
+  return value.replace(/\s+/g, '').trim().toUpperCase();
+}
+
+/**
+ * Find the first quality report whose batches list matches the normalized query.
+ */
+export function findReportByBatch(
+  reports: readonly QualityReport[],
+  query: string,
+): QualityReport | null {
+  const target = normalizeBatchCode(query);
+  if (!target) return null;
+
+  for (const report of reports) {
+    if (report.batches.some((batch) => normalizeBatchCode(batch) === target)) {
+      return report;
+    }
+  }
+  return null;
+}
+
+/**
+ * Return the most recent quality report sorted by testDate descending (array order tie-breaker).
+ */
+export function getLatestReport(reports: readonly QualityReport[]): QualityReport | null {
+  if (reports.length === 0) return null;
+
+  let latest = reports[0];
+  for (let i = 1; i < reports.length; i += 1) {
+    if (reports[i].testDate > latest.testDate) {
+      latest = reports[i];
+    }
+  }
+  return latest;
+}
+
+export function formatTestType(testType: QualityTestType): string {
+  return testType === 'in-house' ? 'In-house lab' : 'External lab';
+}
+
+export function formatReportDate(isoDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
+  if (!match) return isoDate;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (Number.isNaN(date.getTime())) return isoDate;
+  return new Intl.DateTimeFormat('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(date);
+}
+
+export function getVisiblePurificationSteps(
+  steps: readonly PurificationStep[],
+): PurificationStep[] {
+  return steps.filter(
+    (step) => step.title.trim().length > 0 && step.description.trim().length > 0,
+  );
+}
+
+export function getWhatsAppContactHref(whatsappDigits: string): string | null {
+  const digits = whatsappDigits.replace(/\D/g, '');
+  if (digits.length < 10) return null;
+  return `https://wa.me/${digits}`;
+}

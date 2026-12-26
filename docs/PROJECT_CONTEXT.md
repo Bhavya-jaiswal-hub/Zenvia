@@ -27,7 +27,7 @@
 | **Audio** | Browser Web Audio API (`src/utils/soundEffects.ts`) | Procedural `playSealClick()` and `playWaterSplash()` (muted by default) |
 | **Hosting** | Vercel (`vercel.json`) | Static Vite deploy (`dist`), 1-year immutable cache for `/textures/*` and `/zenvia-badge.png`, SPA rewrite `/(.*) -> /index.html` |
 
-> **Note:** There is currently **no backend, no `/api/*` functions, no database, and no `src/config/business.ts`**. `sharp` (`^0.33.5`) is in `devDependencies` and unused in `src/`.
+> **Note:** There is currently **no backend, no `/api/*` functions, and no database**. `sharp` (`^0.33.5`) is in `devDependencies` and unused in `src/`. `src/config/business.ts` and `src/data/reports.json` hold empty production placeholders until the owner supplies verified data.
 
 ### Folder Structure
 
@@ -38,10 +38,15 @@ Zenvia-3D-experience/
 │   ├── qr/                     # QR badge & sticker preview assets (not served at runtime)
 │   └── reference/              # Raw reference PNGs (excluded from Vercel via .vercelignore)
 ├── public/
+│   ├── reports/                # Batch lab report PDFs (referenced from src/data/reports.json)
 │   ├── textures/               # zenvia-label-front.{webp,png}, zenvia-label-back.{webp,png}
 │   └── zenvia-badge.png        # Favicon, preloader emblem, header badge, WebGL fallback logo
+├── scripts/
+│   └── validate-reports.mjs    # Build-time validation for src/data/reports.json & public/reports/*.pdf
 ├── src/
 │   ├── components/
+│   │   ├── quality/
+│   │   │   └── QualityReportSection.tsx # #quality-report section (FSSAI, purification steps, batch search, latest report)
 │   │   ├── animation/
 │   │   │   ├── OpeningDirector.tsx   # 5.45s GSAP timeline, camera framing, idle/tilt loop, controller API
 │   │   │   ├── motionState.ts        # SharedSceneMotion mutable ref object (zero per-frame React re-renders)
@@ -66,11 +71,17 @@ Zenvia-3D-experience/
 │   │   └── scroll/
 │   │       └── ScrollStory.tsx       # GSAP ScrollTrigger track & 3 story cards overlaid over fixed 3D stage
 │   ├── config/
+│   │   ├── business.ts             # Verified business details, FSSAI, purificationSteps, contact (empty placeholders)
 │   │   └── sceneConfig.ts            # SCENE_CONFIG: colors, qualityPresets, environment, materials, animation, postProcessing, scrollStory
+│   ├── data/
+│   │   └── reports.json              # Batch quality reports array (starts [] in production)
 │   ├── styles/
 │   │   └── index.css                 # Fixed 3D stage, loader, header, bottom dock, scroll cards, mobile breakpoints (767px/720px/640px)
+│   ├── types/
+│   │   └── quality.ts                # QualityReport, QualityParameter, PurificationStep, BusinessConfig types
 │   ├── utils/
 │   │   ├── quality.ts                # detectQualityTier(): ?quality=, reduced-motion, mobile/UA, cores, deviceMemory
+│   │   ├── qualityReports.ts         # normalizeBatchCode, findReportByBatch, getLatestReport, formatters
 │   │   └── soundEffects.ts           # Web Audio synthesizer for seal click & water splash
 │   ├── App.tsx                       # WebGL check, preloader, header, StudioPreview, ScrollStory, bottom dock
 │   └── main.tsx                      # React root mount
@@ -210,3 +221,4 @@ Every implementation step plan/spec must follow this exact section structure:
 ## 7. Progress Log
 
 - **Step 1 (`step-1-hero`, 2026-12-26):** Implemented the Stitch mobile-first sticky header (`/zenvia-badge.png`, `ZENVIA`, `1 Litre`) and `#top` light-theme hero (`#CBE2FA` → `#F8F9FE`, `<h1>` `"ZENVIA Packaged Drinking Water"`, uncarded `h-72` 3D bottle slot with corner `Skip` / `Replay` button, and 3 `min-h-12` quick-action links to `#order`, `#feedback`, and `#quality-report`). Removed `ScrollStory`, `.pinned-stage`, `.studio-dock`, header toggles, and `MountainBackdrop` display; kept sound off; disabled `OrbitControls` drag on touch devices (`pointer: coarse` with `touch-action: pan-y`) while keeping it on desktop; tuned hero camera framing in `OpeningDirector.tsx` so lifted cap and splash do not clip; added `DESIGN.md` CSS variables in `src/styles/index.css`; replaced `"Pure"` / `"Mountain"` / `"Freshness"` copy in `index.html`, `src/App.tsx`, and `src/config/sceneConfig.ts`; added placeholder `#quality-report`, `#order`, and `#feedback` sections. Verified `npm run build` (`tsc -b && vite build`) passed.
+- **Step 2 (`step-2-quality`, 2026-12-26):** Implemented `#quality-report` in [QualityReportSection.tsx](../src/components/quality/QualityReportSection.tsx) (mounted in [App.tsx](../src/App.tsx)) using `DESIGN.md` dark-theme tokens in [index.css](../src/styles/index.css). Added [business.ts](../src/config/business.ts) (empty placeholders for `fssaiLicenceNumber`, `purificationSteps`, and `contact.whatsapp` — hidden when empty), [reports.json](../src/data/reports.json) (`[]`, zero sample values), [quality.ts](../src/types/quality.ts), [qualityReports.ts](../src/utils/qualityReports.ts) (case- and whitespace-insensitive batch lookup, latest report by `testDate`, `bestBefore` display without `Net Quantity`, WhatsApp contact link when configured or `#feedback` fallback), [validate-reports.mjs](../scripts/validate-reports.mjs) wired into `package.json` and `vite.config.ts` (fails build on missing fields or missing PDFs in `public/reports/`), and owner guide [add-report.md](./add-report.md). Verified `npm run build` (`node scripts/validate-reports.mjs && tsc -b && vite build`) and validator unit tests pass; 360×640 browser screenshot check is pending Chrome remote debugging connection.
