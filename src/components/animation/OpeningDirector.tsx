@@ -44,7 +44,7 @@ export const OPENING_TOTAL_DURATION = SCENE_CONFIG.animation.totalDuration; // 5
 export function computeResponsiveCameraZ(fovDeg: number, aspect: number): number {
   const halfFovRad = (fovDeg * Math.PI) / 360;
   const tanHalf = Math.tan(halfFovRad);
-  const zForHeight = 3.50 / 2 / tanHalf;
+  const zForHeight = 3.32 / 2 / tanHalf;
   const zForWidth = 2.2 / 2 / (tanHalf * Math.max(aspect, 0.55));
   return Math.max(zForHeight, zForWidth);
 }
@@ -383,7 +383,7 @@ export function OpeningDirector({
       {
         camXOffset: 0.36,
         camY: 0.40,
-        camZoomFactor: 1.24,
+        camZoomFactor: 1.32,
         targetY: 0.26,
         duration: 0.9,
         ease: 'power2.inOut',

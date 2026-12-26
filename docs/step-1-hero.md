@@ -6,7 +6,7 @@
 
 ## 1. Goal
 
-Implement the mobile-first sticky header and `#top` hero section using the Stitch layout structure (`ZENVIA — 1L Bottle QR Website`, `node_2841962152286852785`) and light `DESIGN.md` tokens below the hero, while restoring the deep blue studio look from `main` inside the hero only (radial blue gradient, dark studio lighting, glow, bloom, floor, `MountainBackdrop`, frosted `ZENVIA` wordmark, and white `<h1>`). Keep the existing 3D bottle animation inside the hero's `h-72` (`288px`) slot with the resting bottle filling ~85% of slot height (zooming out only while the cap lifts), and keep `<h1>` and all 3 CTA buttons (`Order`, `Feedback`, `Quality report`) visible on `360×640`.
+Implement the mobile-first sticky header, `#top` hero section, and dark-theme placeholder sections matching the updated Stitch project (`ZENVIA — 1L Bottle QR Website`, `node_2841962152286852785` and `ZENVIA — Empty/Error/Success States`) and updated `DESIGN.md` dark theme tokens (`#041524` surface, `#22D3EE` cyan primary, `#0B253C` cards with `.card-glow`). Restore the deep blue 3D studio look from `main` inside the hero (`MountainBackdrop`, radial glow, frosted `ZENVIA` wordmark, dark studio lighting/bloom/floor, and white `<h1>`) while keeping the 3D scene and its animation unchanged except enlarging the resting bottle in the hero (and zooming out only while the cap lifts). Keep `<h1>` and all 3 CTA buttons (`Order`, `Feedback`, `Quality report`) visible on `360×640`.
 
 ---
 
@@ -30,15 +30,15 @@ Implement the mobile-first sticky header and `#top` hero section using the Stitc
 
 1. User scans the QR code on a 1L ZENVIA bottle and lands on the mobile-first page (`360px`–`390px` primary, centered `max-w-md` container on wider viewports).
 2. Branded preloader fades out as soon as `BottleReadyHook` compiles the 3D scene (or at the `2500ms` fallback timeout).
-3. Sticky `<header>` stays at the top (`bg-light-surface-container-lowest`, `1px` `light-outline-variant` bottom border) with a `min-h-12` `#top` link containing `/zenvia-badge.png`, `ZENVIA`, and `1 Litre`.
-4. Hero section (`#top`, deep blue radial studio gradient `#123454` → `#0a1d35` → `#071222` → `#040a14`) displays:
+3. Sticky header/bar (`<header>`) stays at the top (`bg-dark-surface` `#041524`, `1px` `dark-outline-variant` `#1E4C73` bottom border) with a `min-h-12` `#top` link containing `/zenvia-badge.png`, `ZENVIA` (`#FFFFFF`), and `1 Litre` (`#B8CDE0`).
+4. Hero section (`#top`, continuous deep-navy `#041524` surface with `#123454` → `#0a1d35` → `#041524` radial glow behind the bottle) displays:
    - Centered white `<h1>` (`"ZENVIA Packaged Drinking Water"`, `display-lg-mobile`: `32px/38px`, `Alegreya` 700).
-   - Full-bleed `h-72` (`288px`) 3D bottle slot with `MountainBackdrop`, radial glow, frosted `ZENVIA` wordmark, dark studio lighting/bloom/floor, and the existing 3D opening animation (resting bottle fills ~85% of height, zooms out while cap lifts/splashes, then zooms back), plus one small corner button (`Skip` during intro, `Replay` after completion), sound kept off, and `OrbitControls` disabled on touch devices (`touch-action: pan-y`) while enabled on desktop.
+   - Full-bleed `h-72`+ (`296px`) 3D bottle slot with `MountainBackdrop`, radial glow, frosted `ZENVIA` wordmark, dark studio lighting/bloom/floor, and the unchanged 3D opening animation (resting bottle enlarged to ~89% of slot height, zooming out while cap lifts/splashes, then zooming back), plus one small corner button (`Skip` during intro, `Replay` after completion), sound kept off, and `OrbitControls` disabled on touch devices (`touch-action: pan-y`) while enabled on desktop.
    - 3 quick-action buttons (`min-h-12` = `48px` tap targets) in a `grid-cols-1` + `grid-cols-2` layout:
-     - Full-width primary CTA: `shopping_bag` icon + **Order** → `#order`
-     - Secondary button: `star` icon + **Feedback** → `#feedback`
-     - Secondary button: `science` icon + **Quality report** → `#quality-report`
-5. Page below the hero (`<main>`) stays light (`#F8F9FE`) with placeholder `<section>` anchors (`id="quality-report"`, `id="order"`, `id="feedback"`).
+     - Full-width primary CTA (`#22D3EE` / `#041524`): `shopping_bag` icon + **Order** → `#order`
+     - Secondary button (`#0F2E47` / `#E0F4FF` / `#4B83B0` border): `star` icon + **Feedback** → `#feedback`
+     - Secondary button (`#0F2E47` / `#E0F4FF` / `#4B83B0` border): `science` icon + **Quality report** → `#quality-report`
+5. Page below the hero (`<main>`) uses the Stitch dark theme (`#041524` surface, `#0B253C` cards with `#1E4C73` borders and `.card-glow`) with placeholder `<section>` anchors (`id="quality-report"`, `id="order"`, `id="feedback"`).
 6. If WebGL is unavailable (`!hasWebGLSupport()`), the `h-72` bottle slot displays a static fallback graphic instead of `<Canvas>` while keeping the header, `<h1>`, and 3 CTA buttons fully functional.
 
 ---
@@ -54,11 +54,11 @@ Implement the mobile-first sticky header and `#top` hero section using the Stitc
 
 | File | Planned Change |
 | :--- | :--- |
-| `index.html` | Load `Alegreya` (`700`), `Lato` (`400;700`), `Spline Sans Mono` (`500`), and `Material Symbols Outlined`; add `crossorigin="anonymous"` on WebP label preloads to match `TextureLoader`; set `<meta name="theme-color" content="#F8F9FE" />`, `<title>`, and compliant `<meta name="description">`. |
-| `src/styles/index.css` | Define `DESIGN.md` light-theme CSS variables (`--color-*`, `--font-*`, `--space-*`, `--radius-*`, `--duration-*`); style sticky light header, deep blue hero gradient + `MountainBackdrop` / glow / wordmark + white `<h1>`, full-bleed `h-72` bottle slot, corner `Skip`/`Replay` button, 3 CTA buttons, and light page below hero. |
-| `src/App.tsx` | Render sticky header (`/zenvia-badge.png`, `ZENVIA`, `1 Litre`), deep blue `#top` hero (`backdrop="dark"`, `showBackdrop={true}`, white `<h1>`, `Skip`/`Replay` corner button, 3 CTA buttons), inline WebGL fallback, and light placeholder `#quality-report`, `#order`, `#feedback` sections. |
-| `src/components/preview/StudioPreview.tsx` | Default to `backdrop="dark"` and `showBackdrop={true}` (`MountainBackdrop` + dark studio lighting/glow/bloom/floor) with transparent `<Canvas>` over the deep blue hero, matching `6.10` / `5.86` resting camera distance, and disabling `OrbitControls` on touch devices (`pointer: coarse`). |
-| `src/components/animation/OpeningDirector.tsx` | Tune `computeResponsiveCameraZ` (`zForHeight = 3.50 / 2 / tanHalf`) and timeline zoom (`0.96` resting -> ~85% bottle height; zoom out to `1.24` only while cap lifts/splashes, then zoom back to `0.96`), plus `skip()`. |
+| `index.html` | Load `Alegreya` (`700`), `Lato` (`400;700`), `Spline Sans Mono` (`500`), and `Material Symbols Outlined`; add `crossorigin="anonymous"` on WebP label preloads to match `TextureLoader`; set `<meta name="theme-color" content="#041524" />`, `<title>`, and compliant `<meta name="description">`. |
+| `src/styles/index.css` | Define updated `DESIGN.md` dark-theme CSS variables (`#041524`, `#22D3EE`, `#0B253C`, `#0F2E47`, `#4B83B0`, `#1E4C73`, `.card-glow`); apply dark theme across sticky header, hero, 3 CTA buttons, and placeholder sections; restore `MountainBackdrop` / glow / wordmark styles. |
+| `src/App.tsx` | Render dark sticky header (`/zenvia-badge.png`, `ZENVIA`, `1 Litre`), deep-navy `#top` hero (`backdrop="dark"`, `showBackdrop={true}`, white `<h1>`, `Skip`/`Replay` corner button, 3 CTA buttons), inline WebGL fallback, and dark placeholder `#quality-report`, `#order`, `#feedback` sections. |
+| `src/components/preview/StudioPreview.tsx` | Default to `backdrop="dark"` and `showBackdrop={true}` (`MountainBackdrop` + dark studio lighting/glow/bloom/floor) with transparent `<Canvas>`, matching enlarged resting camera distance (`5.56`), and disabling `OrbitControls` on touch devices (`pointer: coarse`). |
+| `src/components/animation/OpeningDirector.tsx` | Tune `computeResponsiveCameraZ` (`zForHeight = 3.32 / 2 / tanHalf`) and timeline zoom (`0.96` resting -> ~89% bottle height; zoom out to `1.32` only while cap lifts/splashes, then zoom back to `0.96`), plus `skip()`. |
 | `src/config/sceneConfig.ts` | Remove unused `scrollStory` section containing prohibited marketing words (`Alpine Springs`, `mineral`, `Freshness`). |
 | `src/components/scroll/ScrollStory.tsx` | Delete unused `ScrollStory` component. |
 | `docs/PROJECT_CONTEXT.md` | Standardize section IDs (`#quality-report`, `#order`, `#feedback`) and append Step 1 to the Progress Log. |
@@ -115,7 +115,7 @@ All conflicts between `DESIGN.md`, `docs/PROJECT_CONTEXT.md`, the Stitch screen 
 
 2. **Light hero gradient (`DESIGN.md` & Stitch) vs existing Dark 3D studio, `MountainBackdrop`, and `DESIGN.md` Dark Theme:**
    - **Conflict:** Stitch `node_2841962152286852785` and `DESIGN.md` Sections 2 & 5 specify a light-surface hero (`#CBE2FA` to `#F8F9FE`) with an uncarded `h-72` bottle slot, whereas the existing 3D scene defaults to dark (`#071222`) with `MountainBackdrop`, and `DESIGN.md` Section 2 also documents a Dark Theme palette.
-   - **Decision (Overridden):** Deep blue studio look from `main` restored inside the hero only (radial gradient `#123454` → `#0a1d35` → `#071222` → `#040a14`, dark studio lighting, glow, bloom, floor, `MountainBackdrop`, frosted `ZENVIA` wordmark) with white `<h1>`; page below the hero (and sticky header) stays light (`#F8F9FE`). Overrides the light hero in `DESIGN.md` and initial Step 1 decision.
+   - **Decision (Updated to Stitch Dark Theme):** Updated Stitch screens (`projects/5427463970751455190`) switched the entire app to a dark navy + cyan theme (`#041524` surface, `#22D3EE` primary, `#0F2E47` secondary, `#0B253C` cards with `.card-glow`). Apply this dark theme across CSS variables, sticky header/bar, hero, and placeholder sections while preserving the `main` deep-blue 3D scene (`MountainBackdrop`, glow, bloom, caustics floor, frosted `ZENVIA` wordmark, and white `<h1>`).
 
 3. **Existing `ScrollStory` (`100dvh` pinned stage) vs Stitch hero + 3-button above-the-fold layout:**
    - **Conflict:** `src/App.tsx` wraps the 3D scene in a fixed `100dvh` `.pinned-stage` paired with `ScrollStory`, conflicting with Stitch's `360×640` hero (`h-72` bottle + 3 buttons) and Rule 3 wording.

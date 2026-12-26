@@ -429,7 +429,7 @@ export function StudioPreview({
 
       <Canvas
         dpr={[1, dprMax]}
-        camera={{ position: [0, 0.12, 5.86], fov: 32, near: 0.1, far: 60 }}
+        camera={{ position: [0, 0.12, 5.56], fov: 32, near: 0.1, far: 60 }}
         style={{ touchAction: isTouchDevice ? 'pan-y' : 'none' }}
         gl={{
           alpha: true,
