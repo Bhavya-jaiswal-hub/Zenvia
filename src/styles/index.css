@@ -1218,6 +1218,117 @@ body {
   pointer-events: none;
 }
 
+/* 4. Feedback & Complaints Section (Stitch Dark Theme) */
+.feedback-section {
+  scroll-margin-top: 80px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-gutter-md);
+}
+
+.feedback-card,
+.feedback-form,
+.feedback-success-stack,
+.feedback-issue-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-gutter-md);
+}
+
+.feedback-issue-fields {
+  padding: var(--space-gutter-md);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-container-low);
+  border: 1px solid var(--color-outline-variant);
+  animation: surface-enter var(--duration-surface-enter) var(--ease-surface-enter);
+}
+
+.star-rating-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-gutter-sm);
+  flex-wrap: nowrap;
+}
+
+.star-btn {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-container-low);
+  border: 1px solid var(--color-outline-variant);
+  color: var(--color-on-surface-variant);
+  cursor: pointer;
+  transition: background-color var(--duration-state-change) var(--ease-state-change),
+    border-color var(--duration-state-change) var(--ease-state-change),
+    color var(--duration-state-change) var(--ease-state-change),
+    transform var(--duration-state-change) var(--ease-state-change);
+}
+
+.star-btn:hover {
+  border-color: var(--color-outline);
+  background-color: var(--color-surface-container-high);
+}
+
+.star-btn:active {
+  transform: scale(0.95);
+}
+
+.star-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.star-btn.is-active {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.star-btn.is-error {
+  border: 2px solid var(--color-error);
+}
+
+.star-btn-icon {
+  font-size: 24px;
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+
+.star-btn.is-active .star-btn-icon {
+  font-variation-settings: 'FILL' 1, 'wght' 600, 'GRAD' 0, 'opsz' 24;
+}
+
+.rating-caption {
+  font-family: var(--font-body);
+  font-size: var(--text-body-md-size);
+  line-height: var(--text-body-md-lh);
+  color: var(--color-on-surface-variant);
+}
+
+.rating-caption.is-error {
+  color: var(--color-error);
+}
+
+.feedback-submit-btn {
+  border: none;
+  cursor: pointer;
+}
+
+.feedback-submit-btn:disabled {
+  opacity: 0.72;
+  cursor: wait;
+}
+
+.feedback-reset-btn {
+  background-color: var(--color-surface-container-low);
+  color: var(--color-primary);
+  border-color: var(--color-outline-variant);
+}
+
 @keyframes surface-enter {
   from {
     opacity: 0;
@@ -1240,7 +1351,9 @@ body {
   .btn-primary,
   .btn-secondary,
   .input-field,
-  .alert-box {
+  .alert-box,
+  .star-btn,
+  .feedback-issue-fields {
     transition: none;
     animation: none;
   }

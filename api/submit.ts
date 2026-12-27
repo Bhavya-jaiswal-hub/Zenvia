@@ -2,7 +2,7 @@
  * Single Vercel Serverless Function for all ZENVIA forms (/api/submit).
  * Kept self-contained (zero relative imports) so Vercel's Node ESM ("type": "module")
  * runtime loads it cleanly without cross-directory module resolution errors.
- * Validation rules mirror src/utils/bulkOrderValidation.ts.
+ * Validation rules mirror src/utils/bulkOrderValidation.ts and src/utils/feedbackValidation.ts.
  */
 
 declare const process: {
@@ -32,6 +32,13 @@ const VALID_BUSINESS_TYPES = new Set([
   'shop',
   'event',
   'other',
+]);
+const VALID_FEEDBACK_TOPICS = new Set([
+  'general',
+  'seal',
+  'bottle',
+  'taste',
+  'retail',
 ]);
 
 function generateReferenceId(prefix: string): string {
@@ -80,6 +87,14 @@ function normalizeIndianMobile(raw: string): string | null {
 function normalizeIndianPincode(raw: string): string | null {
   const digits = raw.replace(/\s+/g, '');
   return /^[1-9]\d{5}$/.test(digits) ? digits : null;
+}
+
+function normalizeBatchCodeInput(raw: string): string {
+  return raw.replace(/\s+/g, '').trim().toUpperCase();
+}
+
+function isValidBatchCode(normalizedBatchCode: string): boolean {
+  return /^[A-Z0-9-]{2,32}$/.test(normalizedBatchCode);
 }
 
 function parsePackQuantity(raw: unknown): { valid: boolean; value: number } {
@@ -192,8 +207,8 @@ async function readJsonBody(
 }
 
 interface PreparedSubmission {
-  formType: 'bulk-order';
-  sheetTab: 'BulkOrders';
+  formType: 'bulk-order' | 'feedback';
+  sheetTab: 'BulkOrders' | 'Feedback';
   submissionId: string;
   referenceId: string;
   data: Record<string, unknown>;
@@ -206,7 +221,7 @@ type FormHandler = (
   | { ok: false; status: number; error: string; fieldErrors?: Record<string, string> };
 
 /**
- * Registry of supported form handlers. Steps 4 & 5 will register 'feedback' and 'distributor' here.
+ * Registry of supported form handlers. Step 5 will register 'distributor' here.
  */
 const FORM_HANDLERS: Record<string, FormHandler> = {
   'bulk-order': (body) => {
@@ -314,6 +329,98 @@ const FORM_HANDLERS: Record<string, FormHandler> = {
       },
     };
   },
+
+  feedback: (body) => {
+    const fieldErrors: Record<string, string> = {};
+
+    const submissionId =
+      typeof body.submissionId === 'string' ? body.submissionId.trim() : '';
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(submissionId)) {
+      fieldErrors.submissionId = 'Refresh the page and try submitting again.';
+    }
+
+    const ratingRaw = body.rating;
+    const ratingValid =
+      typeof ratingRaw === 'number' &&
+      Number.isSafeInteger(ratingRaw) &&
+      ratingRaw >= 1 &&
+      ratingRaw <= 5;
+    const rating = ratingValid ? (ratingRaw as number) : 0;
+
+    if (!ratingValid) {
+      fieldErrors.rating = 'Tap a star from 1 to 5 to rate your bottle.';
+    }
+
+    const followUpRequired = ratingValid && rating <= 3;
+
+    let phone = '';
+    let batchCode = '';
+
+    if (followUpRequired) {
+      const phoneRaw = typeof body.phone === 'string' ? body.phone : '';
+      const normalizedPhone = normalizeIndianMobile(phoneRaw);
+      if (!normalizedPhone) {
+        fieldErrors.phone = 'Enter a valid 10-digit Indian mobile number.';
+      } else {
+        phone = normalizedPhone;
+      }
+
+      const batchRaw = typeof body.batchCode === 'string' ? body.batchCode : '';
+      const normalizedBatch = normalizeBatchCodeInput(batchRaw);
+      if (!isValidBatchCode(normalizedBatch)) {
+        fieldErrors.batchCode =
+          'Enter the batch code printed near the cap (2–32 letters, numbers, or -).';
+      } else {
+        batchCode = normalizedBatch;
+      }
+    }
+
+    const topicRaw = typeof body.topic === 'string' ? body.topic.trim() : '';
+    if (!VALID_FEEDBACK_TOPICS.has(topicRaw)) {
+      fieldErrors.topic = 'Select a topic or complaint type.';
+    }
+
+    const detailsRaw = typeof body.details === 'string' ? body.details.trim() : '';
+    if (detailsRaw.length > 1000) {
+      fieldErrors.details = 'Details must be 1000 characters or fewer.';
+    } else if (followUpRequired && detailsRaw.length < 5) {
+      fieldErrors.details = 'Please describe the issue in at least 5 characters.';
+    }
+
+    if (Object.keys(fieldErrors).length > 0) {
+      let error = 'Please check the highlighted details and try again.';
+      if (fieldErrors.rating) {
+        error = 'Tap a star from 1 to 5 before submitting your feedback.';
+      } else if (fieldErrors.phone || fieldErrors.batchCode) {
+        error =
+          'Please enter a valid 10-digit mobile number and batch code for 1–3 star feedback.';
+      }
+      return {
+        ok: false,
+        status: 400,
+        error,
+        fieldErrors,
+      };
+    }
+
+    return {
+      ok: true,
+      submission: {
+        formType: 'feedback',
+        sheetTab: 'Feedback',
+        submissionId,
+        referenceId: generateReferenceId('FB'),
+        data: {
+          rating,
+          followUpRequired,
+          phone,
+          batchCode: followUpRequired ? sanitizeSpreadsheetCell(batchCode) : '',
+          topic: topicRaw,
+          details: sanitizeSpreadsheetCell(detailsRaw, true),
+        },
+      },
+    };
+  },
 };
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
@@ -369,7 +476,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     if (!appsScriptUrl || !appsScriptSecret) {
       return res.status(500).json({
         ok: false,
-        error: 'Order service is not configured yet. Please try again later.',
+        error: 'Submission service is not configured yet. Please try again later.',
       });
     }
 
@@ -431,7 +538,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         return res.status(502).json({
           ok: false,
           error:
-            'Could not confirm saving your order. Your details are still here — please retry.',
+            'Could not confirm saving your submission. Your details are still here — please retry.',
         });
       }
 
@@ -444,7 +551,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       return res.status(502).json({
         ok: false,
         error:
-          'Timed out or failed while saving your order. Your details are still here — please retry.',
+          'Timed out or failed while saving your submission. Your details are still here — please retry.',
       });
     } finally {
       clearTimeout(timer);
@@ -453,7 +560,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     console.error('[/api/submit] Unexpected error:', err);
     return res.status(500).json({
       ok: false,
-      error: 'Unexpected server error while saving your order. Please retry.',
+      error: 'Unexpected server error while saving your submission. Please retry.',
     });
   }
 }

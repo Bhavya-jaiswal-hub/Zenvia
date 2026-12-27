@@ -8,6 +8,7 @@ import {
 } from './components/animation/motionState';
 import { QualityReportSection } from './components/quality/QualityReportSection';
 import { BulkOrderSection } from './components/order/BulkOrderSection';
+import { FeedbackSection } from './components/feedback/FeedbackSection';
 
 function hasWebGLSupport(): boolean {
   if (typeof window === 'undefined') return true;
@@ -168,26 +169,13 @@ export function App() {
         </div>
       </section>
 
-      {/* Quality Report, Bulk Order & Placeholder Sections */}
+      {/* Quality Report, Bulk Order & Feedback Sections */}
       <main className="page-main">
         <QualityReportSection />
 
         <BulkOrderSection />
 
-        <section
-          id="feedback"
-          aria-labelledby="feedback-heading"
-          className="placeholder-section"
-        >
-          <h2 id="feedback-heading" className="section-heading">
-            Feedback &amp; complaints
-          </h2>
-          <div className="card-elevated">
-            <p className="section-sub">
-              Bottle rating and issue reporting form will appear here.
-            </p>
-          </div>
-        </section>
+        <FeedbackSection />
       </main>
     </div>
   );

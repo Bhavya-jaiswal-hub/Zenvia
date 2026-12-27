@@ -1,4 +1,11 @@
 import type { BulkOrderPayload, BusinessType, FormFieldErrors } from '../types/forms';
+import {
+  isValidSubmissionId,
+  normalizeIndianMobile,
+  sanitizeSpreadsheetCell,
+} from './validationCommon';
+
+export { normalizeIndianMobile, sanitizeSpreadsheetCell };
 
 export const BUSINESS_TYPE_OPTIONS: ReadonlyArray<{
   value: BusinessType;
@@ -26,19 +33,6 @@ export function getTodayISTDate(now: Date = new Date()): string {
     month: '2-digit',
     day: '2-digit',
   }).format(now);
-}
-
-/**
- * Normalize an Indian mobile number (accepts 10 digits or +91/91/0 prefix) into 10 digits.
- */
-export function normalizeIndianMobile(raw: string): string | null {
-  let digits = raw.replace(/\D/g, '');
-  if (digits.length === 12 && digits.startsWith('91')) {
-    digits = digits.slice(2);
-  } else if (digits.length === 11 && digits.startsWith('0')) {
-    digits = digits.slice(1);
-  }
-  return /^[6-9]\d{9}$/.test(digits) ? digits : null;
 }
 
 /**
@@ -102,24 +96,6 @@ export function isOutsideAgra(city: string): boolean {
   return trimmed.length > 0 && trimmed !== 'agra';
 }
 
-/**
- * Normalize control characters and guard against spreadsheet formula injection (=, +, -, @, tab, CR).
- */
-export function sanitizeSpreadsheetCell(raw: string, allowNewlines = false): string {
-  const cleaned = allowNewlines
-    ? raw.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
-    : raw.replace(/[\r\n\t]+/g, ' ').replace(/[\u0000-\u001F\u007F]/g, '');
-
-  const trimmed = cleaned.trim();
-  if (!trimmed) return '';
-
-  const leadingTrimmed = trimmed.replace(/^[\s\u00A0]+/, '');
-  if (/^[=+\-@\t\r]/.test(trimmed) || /^[=+\-@]/.test(leadingTrimmed)) {
-    return `'${trimmed}`;
-  }
-  return trimmed;
-}
-
 export function formatBusinessTypeLabel(value: BusinessType): string {
   const found = BUSINESS_TYPE_OPTIONS.find((option) => option.value === value);
   return found ? found.label : value;
@@ -151,7 +127,7 @@ export function validateBulkOrderInput(
 
   const submissionId =
     typeof input.submissionId === 'string' ? input.submissionId.trim() : '';
-  if (!/^[A-Za-z0-9_-]{16,64}$/.test(submissionId)) {
+  if (!isValidSubmissionId(submissionId)) {
     fieldErrors.submissionId = 'Refresh the page and try submitting again.';
   }
 

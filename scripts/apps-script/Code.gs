@@ -7,8 +7,8 @@
 
 const ALLOWED_TABS = {
   'bulk-order': 'BulkOrders',
-  // Future steps will add:
-  // 'feedback': 'Feedback',
+  'feedback': 'Feedback',
+  // Future step will add:
   // 'distributor': 'Distributors',
 };
 
@@ -31,6 +31,27 @@ const BULK_ORDER_HEADERS = [
   'Pincode',
   'Notes',
 ];
+
+const FEEDBACK_HEADERS = [
+  'Timestamp',
+  'ReferenceID',
+  'SubmissionID',
+  'Status',
+  'Rating',
+  'FollowUpRequired',
+  'Phone',
+  'BatchCode',
+  'Topic',
+  'Details',
+];
+
+const FEEDBACK_TOPIC_LABELS = {
+  general: 'General feedback',
+  seal: 'Cap or seal issue',
+  bottle: 'Bottle damage or leak',
+  taste: 'Taste or clarity',
+  retail: 'Pricing or store availability',
+};
 
 function safeSheetText(value) {
   if (value === null || value === undefined) return '';
@@ -82,11 +103,16 @@ function findExistingSubmissionReference(sheet, submissionId) {
   return null;
 }
 
+function getOwnerNotificationEmail(props) {
+  return (
+    (props.getProperty('OWNER_EMAIL') || '').trim() ||
+    Session.getEffectiveUser().getEmail()
+  );
+}
+
 function sendBulkOrderEmail(props, referenceId, submittedAt, data) {
   try {
-    const ownerEmail =
-      (props.getProperty('OWNER_EMAIL') || '').trim() ||
-      Session.getEffectiveUser().getEmail();
+    const ownerEmail = getOwnerNotificationEmail(props);
 
     if (!ownerEmail) {
       console.warn('sendBulkOrderEmail skipped: OWNER_EMAIL not set and getEffectiveUser() returned empty.');
@@ -126,6 +152,45 @@ function sendBulkOrderEmail(props, referenceId, submittedAt, data) {
   }
 }
 
+function sendFeedbackEmail(props, referenceId, submittedAt, data) {
+  try {
+    const ownerEmail = getOwnerNotificationEmail(props);
+
+    if (!ownerEmail) {
+      console.warn('sendFeedbackEmail skipped: OWNER_EMAIL not set and getEffectiveUser() returned empty.');
+      return false;
+    }
+
+    const rating = Number(data.rating || 0);
+    const followUpRequired = Boolean(data.followUpRequired) || (rating >= 1 && rating <= 3);
+    const topicKey = String(data.topic || 'general');
+    const topicLabel = FEEDBACK_TOPIC_LABELS[topicKey] || topicKey;
+    const tagPrefix = followUpRequired ? '[ZENVIA Complaint - ' : '[ZENVIA Feedback - ';
+    const subject = tagPrefix + rating + '★] ' + referenceId + ' - ' + topicLabel;
+
+    const bodyLines = [
+      followUpRequired ? 'New Customer Complaint Received' : 'New Customer Feedback Received',
+      '--------------------------------',
+      'Reference ID: ' + referenceId,
+      'Status: New',
+      'Submitted: ' + submittedAt,
+      '',
+      'Rating: ' + rating + ' / 5',
+      'Follow-up Required: ' + (followUpRequired ? 'Yes' : 'No'),
+      'Topic: ' + topicLabel,
+      'Mobile: ' + (followUpRequired && data.phone ? data.phone : 'N/A'),
+      'Batch Code: ' + (followUpRequired && data.batchCode ? data.batchCode : 'N/A'),
+      'Details: ' + (data.details || 'None'),
+    ];
+    MailApp.sendEmail(ownerEmail, subject, bodyLines.join('\n'));
+    return true;
+  } catch (mailErr) {
+    // Sheet save already succeeded; do not fail feedback confirmation
+    console.error('sendFeedbackEmail failed:', mailErr && mailErr.message ? mailErr.message : mailErr);
+    return false;
+  }
+}
+
 function doPost(e) {
   const lock = LockService.getScriptLock();
   let hasLock = false;
@@ -158,23 +223,23 @@ function doPost(e) {
     hasLock = true;
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const headers = formType === 'bulk-order' ? BULK_ORDER_HEADERS : FEEDBACK_HEADERS;
+    const sheet = ensureSheetWithHeaders(ss, tabName, headers);
+    const existingRef = findExistingSubmissionReference(sheet, submissionId);
+
+    if (existingRef) {
+      lock.releaseLock();
+      hasLock = false;
+      return jsonResponse({
+        ok: true,
+        saved: true,
+        duplicate: true,
+        referenceId: existingRef,
+        emailSent: false,
+      });
+    }
 
     if (formType === 'bulk-order') {
-      const sheet = ensureSheetWithHeaders(ss, tabName, BULK_ORDER_HEADERS);
-      const existingRef = findExistingSubmissionReference(sheet, submissionId);
-
-      if (existingRef) {
-        lock.releaseLock();
-        hasLock = false;
-        return jsonResponse({
-          ok: true,
-          saved: true,
-          duplicate: true,
-          referenceId: existingRef,
-          emailSent: false,
-        });
-      }
-
       const row = [
         timestamp,
         safeSheetText(candidateReferenceId),
@@ -196,6 +261,23 @@ function doPost(e) {
       ];
       sheet.appendRow(row);
       SpreadsheetApp.flush();
+    } else if (formType === 'feedback') {
+      const ratingNum = Number(data.rating || 0);
+      const followUp = Boolean(data.followUpRequired) || (ratingNum >= 1 && ratingNum <= 3);
+      const row = [
+        timestamp,
+        safeSheetText(candidateReferenceId),
+        safeSheetText(submissionId),
+        'New',
+        ratingNum,
+        followUp ? 'Yes' : 'No',
+        followUp ? safeSheetText(data.phone) : '',
+        followUp ? safeSheetText(data.batchCode) : '',
+        safeSheetText(data.topic),
+        safeSheetText(data.details || ''),
+      ];
+      sheet.appendRow(row);
+      SpreadsheetApp.flush();
     }
 
     lock.releaseLock();
@@ -204,7 +286,9 @@ function doPost(e) {
     const emailSent =
       formType === 'bulk-order'
         ? sendBulkOrderEmail(props, candidateReferenceId, String(payload.submittedAt || ''), data)
-        : false;
+        : formType === 'feedback'
+          ? sendFeedbackEmail(props, candidateReferenceId, String(payload.submittedAt || ''), data)
+          : false;
 
     return jsonResponse({
       ok: true,

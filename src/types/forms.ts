@@ -8,7 +8,44 @@ export type BusinessType =
   | 'event'
   | 'other';
 
+export type FeedbackTopic =
+  | 'general'
+  | 'seal'
+  | 'bottle'
+  | 'taste'
+  | 'retail';
+
 export type FormFieldErrors = Record<string, string>;
+
+export interface FeedbackFormValues {
+  rating: number;
+  phone: string;
+  batchCode: string;
+  topic: FeedbackTopic;
+  details: string;
+  website: string; // Honeypot field (must remain empty)
+}
+
+export interface FeedbackPayload {
+  formType: 'feedback';
+  submissionId: string;
+  rating: number;
+  phone: string;
+  batchCode: string;
+  topic: FeedbackTopic;
+  details: string;
+  website: string;
+}
+
+export interface FeedbackSummary {
+  referenceId: string;
+  rating: number;
+  followUpRequired: boolean;
+  phone: string;
+  batchCode: string;
+  topic: FeedbackTopic;
+  details: string;
+}
 
 export interface BulkOrderFormValues {
   name: string;
