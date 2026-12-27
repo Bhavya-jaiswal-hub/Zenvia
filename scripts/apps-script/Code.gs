@@ -88,7 +88,10 @@ function sendBulkOrderEmail(props, referenceId, submittedAt, data) {
       (props.getProperty('OWNER_EMAIL') || '').trim() ||
       Session.getEffectiveUser().getEmail();
 
-    if (!ownerEmail) return false;
+    if (!ownerEmail) {
+      console.warn('sendBulkOrderEmail skipped: OWNER_EMAIL not set and getEffectiveUser() returned empty.');
+      return false;
+    }
 
     const subject = '[ZENVIA Bulk Order] ' + referenceId + ' - ' + (data.city || 'Order');
     const bodyLines = [
@@ -118,6 +121,7 @@ function sendBulkOrderEmail(props, referenceId, submittedAt, data) {
     return true;
   } catch (mailErr) {
     // Sheet save already succeeded; do not fail order confirmation
+    console.error('sendBulkOrderEmail failed:', mailErr && mailErr.message ? mailErr.message : mailErr);
     return false;
   }
 }
