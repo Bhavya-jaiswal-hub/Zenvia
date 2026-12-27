@@ -422,6 +422,12 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         typeof upstreamJson.referenceId !== 'string' ||
         upstreamJson.referenceId.trim().length === 0
       ) {
+        console.error('[/api/submit] Apps Script rejected request:', {
+          status: upstreamRes.status,
+          error: (upstreamJson as { error?: unknown } | null)?.error ?? null,
+          isJson: Boolean(upstreamJson),
+          bodyPreview: upstreamJson ? undefined : rawText.slice(0, 120),
+        });
         return res.status(502).json({
           ok: false,
           error:
