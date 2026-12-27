@@ -1,10 +1,10 @@
 # How to Set Up Google Sheet, Apps Script & Vercel Environment Variables
 
-This guide walks you through connecting the ZENVIA website forms (**Bulk order** and **Feedback & complaints**) to a Google Sheet, automatic email alerts, and Vercel — no prior backend experience needed.
+This guide walks you through connecting the ZENVIA website forms (**Bulk order**, **Feedback & complaints**, and **Distributor enquiry**) to a Google Sheet, automatic email alerts, and Vercel — no prior backend experience needed.
 
 ---
 
-## Part 1: Create the Google Sheet (`BulkOrders` & `Feedback` Tabs)
+## Part 1: Create the Google Sheet (`BulkOrders`, `Feedback` & `Distributors` Tabs)
 
 1. Open [Google Sheets](https://sheets.google.com) and sign in with the Google account where you want to store submissions and receive email alerts.
 2. Click **Blank spreadsheet**.
@@ -14,7 +14,7 @@ This guide walks you through connecting the ZENVIA website forms (**Bulk order**
    BulkOrders
    ```
    *(Spelling and capital letters must match `BulkOrders`.)*
-5. You do **not** need to create headers or the **`Feedback`** tab manually — the Apps Script automatically creates the 17 header columns on `BulkOrders` (`Timestamp`, `ReferenceID`, `SubmissionID`, `Status`, `Name`, `Phone`, `BusinessType`, `Pack1L`, `Pack500ml`, `Pack200ml`, `TotalPacks`, `DateNeeded`, `City`, `DeliveryCheck`, `Address`, `Pincode`, `Notes`) and automatically creates the **`Feedback`** tab with its 10 frozen bold header columns (`Timestamp`, `ReferenceID`, `SubmissionID`, `Status`, `Rating`, `FollowUpRequired`, `Phone`, `BatchCode`, `Topic`, `Details`) the first time a feedback entry arrives.
+5. You do **not** need to create headers or the **`Feedback`** / **`Distributors`** tabs manually — the Apps Script automatically creates the 17 header columns on `BulkOrders` (`Timestamp`, `ReferenceID`, `SubmissionID`, `Status`, `Name`, `Phone`, `BusinessType`, `Pack1L`, `Pack500ml`, `Pack200ml`, `TotalPacks`, `DateNeeded`, `City`, `DeliveryCheck`, `Address`, `Pincode`, `Notes`), automatically creates the **`Feedback`** tab with its 10 frozen bold header columns (`Timestamp`, `ReferenceID`, `SubmissionID`, `Status`, `Rating`, `FollowUpRequired`, `Phone`, `BatchCode`, `Topic`, `Details`) on the first feedback submission, and automatically creates the **`Distributors`** tab with its 8 frozen bold header columns (`Timestamp`, `ReferenceID`, `SubmissionID`, `Status`, `FirmName`, `Phone`, `City`, `MonthlyVolume`) on the first distributor enquiry.
 
 ---
 
@@ -63,7 +63,7 @@ The ready-to-use script lives in this repository at [scripts/apps-script/Code.gs
    - If you see *"Google hasn't verified this app"*, click **Advanced** → **Go to ZENVIA Form Handler (unsafe)** → **Allow**.
 6. Copy the **Web app URL** shown on the confirmation screen (it starts with `https://script.google.com/macros/s/.../exec`).
 
-> **Important when updating `Code.gs` (e.g., enabling the `Feedback` tab in Step 4):** Saving `Code.gs` alone does **not** update the live Web App. After pasting the updated code from [scripts/apps-script/Code.gs](../scripts/apps-script/Code.gs) and saving (`Ctrl + S`), click **Deploy** → **Manage deployments** → click the pencil (**Edit**) icon → change **Version** to **New version** → click **Deploy**. Your existing Web App URL (`APPS_SCRIPT_URL`), `APPS_SCRIPT_SECRET`, and `OWNER_EMAIL` remain unchanged, so no Vercel environment variable edits are needed.
+> **Important when updating `Code.gs` (e.g., enabling the `Feedback` tab in Step 4 or `Distributors` tab in Step 5):** Saving `Code.gs` alone does **not** update the live Web App. After pasting the updated code from [scripts/apps-script/Code.gs](../scripts/apps-script/Code.gs) and saving (`Ctrl + S`), click **Deploy** → **Manage deployments** → click the pencil (**Edit**) icon → change **Version** to **New version** → click **Deploy**. Your existing Web App URL (`APPS_SCRIPT_URL`), `APPS_SCRIPT_SECRET`, and `OWNER_EMAIL` remain unchanged, so no Vercel environment variable edits are needed.
 
 ---
 
@@ -93,7 +93,8 @@ The ready-to-use script lives in this repository at [scripts/apps-script/Code.gs
 1. Open your Vercel Preview or Production site:
    - Scroll to **Bulk order** and submit a test enquiry → verify **Bulk order enquiry received** (`ORD-...`), a new row in **`BulkOrders`** with `Status = New`, and an email notification.
    - Scroll to **Feedback & complaints** and test both a positive (`4–5` stars) and complaint (`1–3` stars) submission → verify **Feedback recorded** (`FB-...`), new rows in the auto-created **`Feedback`** tab with `Status = New`, and `[ZENVIA Feedback - ...★]` / `[ZENVIA Complaint - ...★]` email alerts.
-2. Delete your test rows from `BulkOrders` and `Feedback` when finished testing.
+   - Scroll to **Distributor enquiry** and submit a test enquiry → verify **Enquiry submitted** (`DST-...`), a new row in the auto-created **`Distributors`** tab with `Status = New`, and a `[ZENVIA Distributor Enquiry] DST-...` email alert.
+2. Delete your test rows from `BulkOrders`, `Feedback`, and `Distributors` when finished testing.
 
 ### Common Issues
 

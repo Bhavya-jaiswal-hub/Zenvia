@@ -2,7 +2,8 @@
  * Single Vercel Serverless Function for all ZENVIA forms (/api/submit).
  * Kept self-contained (zero relative imports) so Vercel's Node ESM ("type": "module")
  * runtime loads it cleanly without cross-directory module resolution errors.
- * Validation rules mirror src/utils/bulkOrderValidation.ts and src/utils/feedbackValidation.ts.
+ * Validation rules mirror src/utils/bulkOrderValidation.ts, feedbackValidation.ts,
+ * and distributorValidation.ts.
  */
 
 declare const process: {
@@ -40,6 +41,7 @@ const VALID_FEEDBACK_TOPICS = new Set([
   'taste',
   'retail',
 ]);
+const VALID_DISTRIBUTOR_VOLUMES = new Set(['100-300', '300-1000', '1000+']);
 
 function generateReferenceId(prefix: string): string {
   const bytes = new Uint8Array(6);
@@ -207,8 +209,8 @@ async function readJsonBody(
 }
 
 interface PreparedSubmission {
-  formType: 'bulk-order' | 'feedback';
-  sheetTab: 'BulkOrders' | 'Feedback';
+  formType: 'bulk-order' | 'feedback' | 'distributor';
+  sheetTab: 'BulkOrders' | 'Feedback' | 'Distributors';
   submissionId: string;
   referenceId: string;
   data: Record<string, unknown>;
@@ -221,7 +223,7 @@ type FormHandler = (
   | { ok: false; status: number; error: string; fieldErrors?: Record<string, string> };
 
 /**
- * Registry of supported form handlers. Step 5 will register 'distributor' here.
+ * Registry of supported form handlers.
  */
 const FORM_HANDLERS: Record<string, FormHandler> = {
   'bulk-order': (body) => {
@@ -417,6 +419,74 @@ const FORM_HANDLERS: Record<string, FormHandler> = {
           batchCode: followUpRequired ? sanitizeSpreadsheetCell(batchCode) : '',
           topic: topicRaw,
           details: sanitizeSpreadsheetCell(detailsRaw, true),
+        },
+      },
+    };
+  },
+
+  distributor: (body) => {
+    const fieldErrors: Record<string, string> = {};
+
+    const submissionId =
+      typeof body.submissionId === 'string' ? body.submissionId.trim() : '';
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(submissionId)) {
+      fieldErrors.submissionId = 'Refresh the page and try submitting again.';
+    }
+
+    const firmNameRaw =
+      typeof body.firmName === 'string' ? body.firmName.trim() : '';
+    if (firmNameRaw.length < 2 || firmNameRaw.length > 120) {
+      fieldErrors.firmName =
+        'Enter your firm or agency name (2–120 characters).';
+    }
+
+    const phoneRaw = typeof body.phone === 'string' ? body.phone : '';
+    const phone = normalizeIndianMobile(phoneRaw);
+    if (!phone) {
+      fieldErrors.phone = 'Enter a valid 10-digit Indian mobile number.';
+    }
+
+    const cityRaw = typeof body.city === 'string' ? body.city.trim() : '';
+    if (cityRaw.length < 2 || cityRaw.length > 80) {
+      fieldErrors.city = 'Enter your city or district (2–80 characters).';
+    }
+
+    const volumeRaw =
+      typeof body.monthlyVolume === 'string' ? body.monthlyVolume.trim() : '';
+    if (!VALID_DISTRIBUTOR_VOLUMES.has(volumeRaw)) {
+      fieldErrors.monthlyVolume = 'Select an estimated monthly volume.';
+    }
+
+    if (Object.keys(fieldErrors).length > 0) {
+      const onlyVolumeMissing =
+        !fieldErrors.firmName &&
+        !fieldErrors.phone &&
+        !fieldErrors.city &&
+        !fieldErrors.submissionId &&
+        Boolean(fieldErrors.monthlyVolume);
+
+      return {
+        ok: false,
+        status: 400,
+        error: onlyVolumeMissing
+          ? 'Select an estimated monthly volume before submitting your enquiry.'
+          : 'Enter your firm name, city, and a valid 10-digit mobile number.',
+        fieldErrors,
+      };
+    }
+
+    return {
+      ok: true,
+      submission: {
+        formType: 'distributor',
+        sheetTab: 'Distributors',
+        submissionId,
+        referenceId: generateReferenceId('DST'),
+        data: {
+          firmName: sanitizeSpreadsheetCell(firmNameRaw),
+          phone: phone as string,
+          city: sanitizeSpreadsheetCell(cityRaw),
+          monthlyVolume: volumeRaw,
         },
       },
     };

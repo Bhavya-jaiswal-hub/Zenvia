@@ -8,8 +8,7 @@
 const ALLOWED_TABS = {
   'bulk-order': 'BulkOrders',
   'feedback': 'Feedback',
-  // Future step will add:
-  // 'distributor': 'Distributors',
+  'distributor': 'Distributors',
 };
 
 const BULK_ORDER_HEADERS = [
@@ -51,6 +50,29 @@ const FEEDBACK_TOPIC_LABELS = {
   bottle: 'Bottle damage or leak',
   taste: 'Taste or clarity',
   retail: 'Pricing or store availability',
+};
+
+const DISTRIBUTOR_HEADERS = [
+  'Timestamp',
+  'ReferenceID',
+  'SubmissionID',
+  'Status',
+  'FirmName',
+  'Phone',
+  'City',
+  'MonthlyVolume',
+];
+
+const DISTRIBUTOR_VOLUME_LABELS = {
+  '100-300': '100 – 300 packs / month',
+  '300-1000': '300 – 1,000 packs / month',
+  '1000+': '1,000+ packs / month',
+};
+
+const FORM_HEADERS = {
+  'bulk-order': BULK_ORDER_HEADERS,
+  'feedback': FEEDBACK_HEADERS,
+  'distributor': DISTRIBUTOR_HEADERS,
 };
 
 function safeSheetText(value) {
@@ -191,6 +213,39 @@ function sendFeedbackEmail(props, referenceId, submittedAt, data) {
   }
 }
 
+function sendDistributorEmail(props, referenceId, submittedAt, data) {
+  try {
+    const ownerEmail = getOwnerNotificationEmail(props);
+
+    if (!ownerEmail) {
+      console.warn('sendDistributorEmail skipped: OWNER_EMAIL not set and getEffectiveUser() returned empty.');
+      return false;
+    }
+
+    const volumeKey = String(data.monthlyVolume || '');
+    const volumeLabel = DISTRIBUTOR_VOLUME_LABELS[volumeKey] || volumeKey;
+    const subject = '[ZENVIA Distributor Enquiry] ' + referenceId + ' - ' + (data.city || 'Territory');
+    const bodyLines = [
+      'New Distributor Enquiry Received',
+      '--------------------------------',
+      'Reference ID: ' + referenceId,
+      'Status: New',
+      'Submitted: ' + submittedAt,
+      '',
+      'Firm / Agency: ' + (data.firmName || ''),
+      'Mobile: ' + (data.phone || ''),
+      'City / District: ' + (data.city || ''),
+      'Estimated Monthly Volume: ' + volumeLabel,
+    ];
+    MailApp.sendEmail(ownerEmail, subject, bodyLines.join('\n'));
+    return true;
+  } catch (mailErr) {
+    // Sheet save already succeeded; do not fail distributor confirmation
+    console.error('sendDistributorEmail failed:', mailErr && mailErr.message ? mailErr.message : mailErr);
+    return false;
+  }
+}
+
 function doPost(e) {
   const lock = LockService.getScriptLock();
   let hasLock = false;
@@ -223,7 +278,7 @@ function doPost(e) {
     hasLock = true;
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const headers = formType === 'bulk-order' ? BULK_ORDER_HEADERS : FEEDBACK_HEADERS;
+    const headers = FORM_HEADERS[formType];
     const sheet = ensureSheetWithHeaders(ss, tabName, headers);
     const existingRef = findExistingSubmissionReference(sheet, submissionId);
 
@@ -278,6 +333,19 @@ function doPost(e) {
       ];
       sheet.appendRow(row);
       SpreadsheetApp.flush();
+    } else if (formType === 'distributor') {
+      const row = [
+        timestamp,
+        safeSheetText(candidateReferenceId),
+        safeSheetText(submissionId),
+        'New',
+        safeSheetText(data.firmName),
+        safeSheetText(data.phone),
+        safeSheetText(data.city),
+        safeSheetText(data.monthlyVolume),
+      ];
+      sheet.appendRow(row);
+      SpreadsheetApp.flush();
     }
 
     lock.releaseLock();
@@ -288,7 +356,9 @@ function doPost(e) {
         ? sendBulkOrderEmail(props, candidateReferenceId, String(payload.submittedAt || ''), data)
         : formType === 'feedback'
           ? sendFeedbackEmail(props, candidateReferenceId, String(payload.submittedAt || ''), data)
-          : false;
+          : formType === 'distributor'
+            ? sendDistributorEmail(props, candidateReferenceId, String(payload.submittedAt || ''), data)
+            : false;
 
     return jsonResponse({
       ok: true,

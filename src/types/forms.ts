@@ -15,7 +15,35 @@ export type FeedbackTopic =
   | 'taste'
   | 'retail';
 
+export type DistributorMonthlyVolume = '100-300' | '300-1000' | '1000+';
+
 export type FormFieldErrors = Record<string, string>;
+
+export interface DistributorFormValues {
+  firmName: string;
+  phone: string;
+  city: string;
+  monthlyVolume: DistributorMonthlyVolume | '';
+  website: string; // Honeypot field (must remain empty)
+}
+
+export interface DistributorPayload {
+  formType: 'distributor';
+  submissionId: string;
+  firmName: string;
+  phone: string;
+  city: string;
+  monthlyVolume: DistributorMonthlyVolume;
+  website: string;
+}
+
+export interface DistributorSummary {
+  referenceId: string;
+  firmName: string;
+  phone: string;
+  city: string;
+  monthlyVolume: DistributorMonthlyVolume;
+}
 
 export interface FeedbackFormValues {
   rating: number;
