@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "validate:reports": "node scripts/validate-reports.mjs",
+    "build": "node scripts/validate-reports.mjs && tsc -b && vite build",
     "preview": "vite preview"
   },
   "dependencies": {

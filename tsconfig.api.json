@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": [],
+    "moduleResolution": "bundler"
+  },
+  "include": [
+    "api/**/*.ts",
+    "src/utils/validationCommon.ts",
+    "src/utils/bulkOrderValidation.ts",
+    "src/utils/feedbackValidation.ts",
+    "src/utils/distributorValidation.ts",
+    "src/types/forms.ts"
+  ]
+}

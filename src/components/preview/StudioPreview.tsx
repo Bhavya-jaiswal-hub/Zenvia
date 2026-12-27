@@ -42,13 +42,13 @@ function getPresetPosition(preset: CameraPreset, fov: number, aspect: number): {
   const z = computeResponsiveCameraZ(fov, aspect) * 0.96;
   switch (preset) {
     case 'front':
-      return { pos: [0, 0.14, z], target: [0, 0.08, 0] };
+      return { pos: [0, 0.12, z], target: [0, 0, 0] };
     case 'threeQuarter':
-      return { pos: [z * 0.56, 0.72, z * 0.82], target: [0, 0.08, 0] };
+      return { pos: [z * 0.56, 0.72, z * 0.82], target: [0, 0, 0] };
     case 'side':
-      return { pos: [z, 0.14, 0], target: [0, 0.08, 0] };
+      return { pos: [z, 0.12, 0], target: [0, 0, 0] };
     case 'back':
-      return { pos: [0, 0.14, -z], target: [0, 0.08, 0] };
+      return { pos: [0, 0.12, -z], target: [0, 0, 0] };
     case 'cap':
       return { pos: [0.92, 2.02, 1.42], target: [0, 1.15, 0] };
     case 'base':
@@ -57,9 +57,10 @@ function getPresetPosition(preset: CameraPreset, fov: number, aspect: number): {
 }
 
 export interface StudioPreviewProps {
-  preset: CameraPreset;
-  presetTrigger: number;
-  backdrop: StudioBackdrop;
+  preset?: CameraPreset;
+  presetTrigger?: number;
+  backdrop?: StudioBackdrop;
+  showBackdrop?: boolean;
   qualityOverride?: QualityTier | 'auto';
   onQualityResolved?: (tier: QualityTier) => void;
   externalMotionRef?: React.MutableRefObject<SharedSceneMotion>;
@@ -188,12 +189,14 @@ function BottleReadyHook({
 }
 
 function SceneRig({
-  preset,
-  presetTrigger,
-  backdrop,
+  preset = 'front',
+  presetTrigger = 0,
+  backdrop = 'dark',
+  showBackdrop = true,
   qualityTier,
   reducedMotion,
   scrollActive = false,
+  isTouchDevice = false,
   motionRef,
   mountainRef,
   controllerRef,
@@ -204,6 +207,7 @@ function SceneRig({
 }: StudioPreviewProps & {
   qualityTier: QualityTier;
   reducedMotion: boolean;
+  isTouchDevice: boolean;
   motionRef: React.MutableRefObject<SharedSceneMotion>;
   mountainRef: React.RefObject<MountainBackdropHandle | null>;
 }) {
@@ -273,12 +277,14 @@ function SceneRig({
     smoothPointerRef.current.x += (m.pointerX - smoothPointerRef.current.x) * lerpFactor;
     smoothPointerRef.current.y += (m.pointerY - smoothPointerRef.current.y) * lerpFactor;
 
-    mountainRef.current?.updateParallax(
-      smoothPointerRef.current.x,
-      smoothPointerRef.current.y,
-      m.bottleRotY + m.scrollRotY,
-      m.scrollProgress
-    );
+    if (showBackdrop) {
+      mountainRef.current?.updateParallax(
+        smoothPointerRef.current.x,
+        smoothPointerRef.current.y,
+        m.bottleRotY + m.scrollRotY,
+        m.scrollProgress
+      );
+    }
   });
 
   const handleReady = () => {
@@ -334,7 +340,7 @@ function SceneRig({
 
       <OrbitControls
         ref={controlsRef}
-        enabled={!scrollActive}
+        enabled={!scrollActive && !isTouchDevice}
         enableDamping
         dampingFactor={0.07}
         enablePan={false}
@@ -358,9 +364,10 @@ function SceneRig({
 }
 
 export function StudioPreview({
-  preset,
-  presetTrigger,
-  backdrop,
+  preset = 'front',
+  presetTrigger = 0,
+  backdrop = 'dark',
+  showBackdrop = true,
   qualityOverride = 'auto',
   onQualityResolved,
   externalMotionRef,
@@ -373,6 +380,11 @@ export function StudioPreview({
 }: StudioPreviewProps) {
   const [capabilities] = useState(() => detectQualityTier());
   const [adaptiveTier, setAdaptiveTier] = useState<QualityTier>(capabilities.tier);
+  const [isTouchDevice, setIsTouchDevice] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(pointer: coarse)').matches
+      : false
+  );
   const internalMotionRef = useRef<SharedSceneMotion>(createInitialMotionState());
   const motionRef = externalMotionRef ?? internalMotionRef;
   const mountainRef = useRef<MountainBackdropHandle>(null);
@@ -383,6 +395,14 @@ export function StudioPreview({
   useEffect(() => {
     onQualityResolved?.(activeTier);
   }, [activeTier, onQualityResolved]);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(pointer: coarse)');
+    const update = () => setIsTouchDevice(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
 
   useEffect(() => {
     const onPointerMove = (e: PointerEvent) => {
@@ -399,15 +419,18 @@ export function StudioPreview({
 
   return (
     <div className="stage-shell">
-      <MountainBackdrop
-        ref={mountainRef}
-        backdrop={backdrop}
-        reducedMotion={capabilities.prefersReducedMotion}
-      />
+      {showBackdrop && (
+        <MountainBackdrop
+          ref={mountainRef}
+          backdrop={backdrop}
+          reducedMotion={capabilities.prefersReducedMotion}
+        />
+      )}
 
       <Canvas
         dpr={[1, dprMax]}
-        camera={{ position: [0, 0.28, 8.8], fov: 32, near: 0.1, far: 60 }}
+        camera={{ position: [0, 0.12, 5.56], fov: 32, near: 0.1, far: 60 }}
+        style={{ touchAction: isTouchDevice ? 'pan-y' : 'none' }}
         gl={{
           alpha: true,
           antialias: true,
@@ -428,9 +451,11 @@ export function StudioPreview({
           preset={preset}
           presetTrigger={presetTrigger}
           backdrop={backdrop}
+          showBackdrop={showBackdrop}
           qualityTier={activeTier}
           reducedMotion={capabilities.prefersReducedMotion}
           scrollActive={scrollActive}
+          isTouchDevice={isTouchDevice}
           motionRef={motionRef}
           mountainRef={mountainRef}
           controllerRef={controllerRef}

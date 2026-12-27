@@ -153,27 +153,4 @@ export const SCENE_CONFIG = {
     noiseOpacity: 0.024,
     dofBokehScale: 2.2,
   },
-
-  scrollStory: {
-    sections: [
-      {
-        id: 'source',
-        eyebrow: '01 • THE SOURCE',
-        title: 'Born in High Alpine Springs',
-        body: 'Naturally filtered through glacial rock strata for crisp, balanced mineral purity.',
-      },
-      {
-        id: 'purity',
-        eyebrow: '02 • THE PURITY',
-        title: 'Untouched Mountain Freshness',
-        body: 'Micro-filtered and bottled at peak coldness with zero additives, preserving delicate freshness.',
-      },
-      {
-        id: 'packaging',
-        eyebrow: '03 • THE CRAFT',
-        title: 'Designed for Clarity & Trust',
-        body: 'Crystal-clear 1 Litre recyclable PET with a tamper-evident seal and full mineral transparency.',
-      },
-    ],
-  },
 } as const;
