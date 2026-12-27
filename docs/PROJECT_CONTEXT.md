@@ -25,14 +25,16 @@
 | **Animation & Scroll** | `gsap` (`^3.12.5`) + `gsap/ScrollTrigger` | `5.45s` hero opening timeline, `0.85s` camera preset transitions, scrubbed scroll storytelling |
 | **Post-Processing** | `@react-three/postprocessing` (`^2.19.1`), `postprocessing` (`^6.39.6`) | `Bloom`, `Vignette`, `Noise`, `ACES_FILMIC` `ToneMapping` (skipped on `low` tier) |
 | **Audio** | Browser Web Audio API (`src/utils/soundEffects.ts`) | Procedural `playSealClick()` and `playWaterSplash()` (muted by default) |
-| **Hosting** | Vercel (`vercel.json`) | Static Vite deploy (`dist`), 1-year immutable cache for `/textures/*` and `/zenvia-badge.png`, SPA rewrite `/(.*) -> /index.html` |
+| **Hosting** | Vercel (`vercel.json`) | Static Vite deploy (`dist`) + `api/submit.ts` serverless function, 1-year immutable cache for `/textures/*` and `/zenvia-badge.png`, SPA rewrite `/((?!api/).*) -> /index.html` |
 
-> **Note:** There is currently **no backend, no `/api/*` functions, and no database**. `sharp` (`^0.33.5`) is in `devDependencies` and unused in `src/`. `src/config/business.ts` and `src/data/reports.json` hold empty production placeholders until the owner supplies verified data.
+> **Note:** `api/submit.ts` routes form submissions to a Google Apps Script Web App (`scripts/apps-script/Code.gs`) using Vercel env vars `APPS_SCRIPT_URL` and `APPS_SCRIPT_SECRET`. `sharp` (`^0.33.5`) is in `devDependencies` and unused in `src/`. `src/config/business.ts` currently holds confirmed `bottlesPerPack` and `contact.whatsapp` alongside empty unconfirmed placeholders (`fssaiLicenceNumber`, `purificationSteps`, `phone`, `email`), and `src/data/reports.json` holds `[]` until verified reports are added.
 
 ### Folder Structure
 
 ```text
 Zenvia-3D-experience/
+├── api/
+│   └── submit.ts               # Shared Vercel serverless function (POST /api/submit -> Apps Script)
 ├── assets/
 │   ├── models/                 # Empty; reserved for GLB/GLTF if ever needed
 │   ├── qr/                     # QR badge & sticker preview assets (not served at runtime)
@@ -42,9 +44,15 @@ Zenvia-3D-experience/
 │   ├── textures/               # zenvia-label-front.{webp,png}, zenvia-label-back.{webp,png}
 │   └── zenvia-badge.png        # Favicon, preloader emblem, header badge, WebGL fallback logo
 ├── scripts/
+│   ├── apps-script/
+│   │   └── Code.gs             # Google Apps Script Web App handler (paste into Sheet Apps Script)
 │   └── validate-reports.mjs    # Build-time validation for src/data/reports.json & public/reports/*.pdf
 ├── src/
 │   ├── components/
+│   │   ├── forms/
+│   │   │   └── FormPrimitives.tsx # Reusable FormAlert, FormField, HoneypotField, ConsentNotice, useFormSubmission
+│   │   ├── order/
+│   │   │   └── BulkOrderSection.tsx # #order bulk order enquiry form & WhatsApp confirmation view
 │   │   ├── quality/
 │   │   │   └── QualityReportSection.tsx # #quality-report section (FSSAI, purification steps, batch search, latest report)
 │   │   ├── animation/
@@ -78,15 +86,19 @@ Zenvia-3D-experience/
 │   ├── styles/
 │   │   └── index.css                 # Fixed 3D stage, loader, header, bottom dock, scroll cards, mobile breakpoints (767px/720px/640px)
 │   ├── types/
-│   │   └── quality.ts                # QualityReport, QualityParameter, PurificationStep, BusinessConfig types
+│   │   ├── forms.ts                # Shared FormType, BulkOrderFormValues, BulkOrderPayload, SubmitFormResponse types
+│   │   └── quality.ts              # QualityReport, QualityParameter, PurificationStep, BottlesPerPackConfig, BusinessConfig types
 │   ├── utils/
-│   │   ├── quality.ts                # detectQualityTier(): ?quality=, reduced-motion, mobile/UA, cores, deviceMemory
-│   │   ├── qualityReports.ts         # normalizeBatchCode, findReportByBatch, getLatestReport, formatters
-│   │   └── soundEffects.ts           # Web Audio synthesizer for seal click & water splash
-│   ├── App.tsx                       # WebGL check, preloader, header, StudioPreview, ScrollStory, bottom dock
-│   └── main.tsx                      # React root mount
-├── index.html                        # Preloads front/back WebP labels, sets viewport & theme-color
+│   │   ├── bulkOrderValidation.ts  # Shared client/server validation, normalization & spreadsheet formula-injection sanitization
+│   │   ├── formSubmit.ts           # createSubmissionId() & POST /api/submit client helper
+│   │   ├── quality.ts              # detectQualityTier(): ?quality=, reduced-motion, mobile/UA, cores, deviceMemory
+│   │   ├── qualityReports.ts       # normalizeBatchCode, findReportByBatch, getLatestReport, getWhatsAppContactHref, formatters
+│   │   └── soundEffects.ts         # Web Audio synthesizer for seal click & water splash
+│   ├── App.tsx                     # WebGL check, preloader, header, StudioPreview, QualityReportSection, BulkOrderSection, placeholders
+│   └── main.tsx                    # React root mount
+├── index.html                      # Preloads front/back WebP labels, sets viewport & theme-color
 ├── package.json
+├── tsconfig.api.json               # TypeScript config for api/submit.ts + shared validation
 ├── tsconfig.json
 ├── vercel.json
 └── vite.config.ts
@@ -222,3 +234,4 @@ Every implementation step plan/spec must follow this exact section structure:
 
 - **Step 1 (`step-1-hero`, 2026-12-26):** Implemented the Stitch mobile-first sticky header (`/zenvia-badge.png`, `ZENVIA`, `1 Litre`) and `#top` light-theme hero (`#CBE2FA` → `#F8F9FE`, `<h1>` `"ZENVIA Packaged Drinking Water"`, uncarded `h-72` 3D bottle slot with corner `Skip` / `Replay` button, and 3 `min-h-12` quick-action links to `#order`, `#feedback`, and `#quality-report`). Removed `ScrollStory`, `.pinned-stage`, `.studio-dock`, header toggles, and `MountainBackdrop` display; kept sound off; disabled `OrbitControls` drag on touch devices (`pointer: coarse` with `touch-action: pan-y`) while keeping it on desktop; tuned hero camera framing in `OpeningDirector.tsx` so lifted cap and splash do not clip; added `DESIGN.md` CSS variables in `src/styles/index.css`; replaced `"Pure"` / `"Mountain"` / `"Freshness"` copy in `index.html`, `src/App.tsx`, and `src/config/sceneConfig.ts`; added placeholder `#quality-report`, `#order`, and `#feedback` sections. Verified `npm run build` (`tsc -b && vite build`) passed.
 - **Step 2 (`step-2-quality`, 2026-12-26):** Implemented `#quality-report` in [QualityReportSection.tsx](../src/components/quality/QualityReportSection.tsx) (mounted in [App.tsx](../src/App.tsx)) using `DESIGN.md` dark-theme tokens in [index.css](../src/styles/index.css). Added [business.ts](../src/config/business.ts) (empty placeholders for `fssaiLicenceNumber`, `purificationSteps`, and `contact.whatsapp` — hidden when empty), [reports.json](../src/data/reports.json) (`[]`, zero sample values), [quality.ts](../src/types/quality.ts), [qualityReports.ts](../src/utils/qualityReports.ts) (case- and whitespace-insensitive batch lookup, latest report by `testDate`, `bestBefore` display without `Net Quantity`, WhatsApp contact link when configured or `#feedback` fallback), [validate-reports.mjs](../scripts/validate-reports.mjs) wired into `package.json` and `vite.config.ts` (fails build on missing fields or missing PDFs in `public/reports/`), and owner guide [add-report.md](./add-report.md). Verified `npm run build` (`node scripts/validate-reports.mjs && tsc -b && vite build`) and validator unit tests pass; 360×640 browser screenshot check is pending Chrome remote debugging connection.
+- **Step 3 (`step-3-bulk-order`, 2026-12-26):** Replaced the `#order` placeholder in [App.tsx](../src/App.tsx) with [BulkOrderSection.tsx](../src/components/order/BulkOrderSection.tsx) backed by reusable form primitives ([FormPrimitives.tsx](../src/components/forms/FormPrimitives.tsx), [forms.ts](../src/types/forms.ts), [formSubmit.ts](../src/utils/formSubmit.ts), and shared client/server validation in [bulkOrderValidation.ts](../src/utils/bulkOrderValidation.ts)). Configured confirmed `bottlesPerPack` (`pack1L: "12"`, `pack500ml: "24"`, `pack200ml: "36"`) and `contact.whatsapp: "919389196981"` in [business.ts](../src/config/business.ts) (displaying bottle counts beside pack labels while inputs count packs, at least 1 pack total, no upper business limit, no pricing/payment, city default `Agra` with non-blocking non-Agra delivery notice, consent line, and `"Confirm on WhatsApp"` success button). Implemented `POST /api/submit` in [submit.ts](../api/submit.ts) (updated [vercel.json](../vercel.json) rewrite `/((?!api/).*)` and added [tsconfig.api.json](../tsconfig.api.json)) with server validation, honeypot check, spreadsheet formula-injection sanitization, server `ORD-XXXXXX` reference IDs, `submissionId` idempotency, and [Code.gs](../scripts/apps-script/Code.gs) (`LockService`, `SubmissionID` deduplication, `Status = New`, `MailApp.sendEmail`, documented in [setup-sheet.md](./setup-sheet.md)). Verified `tsc --noEmit -p tsconfig.api.json`, `npm run build`, and Node validation/handler unit tests (mocked upstream `fetch`) pass; 360×640 browser verification and live Vercel + Google Apps Script E2E submission remain pending Chrome remote debugging and owner env setup.

@@ -7,6 +7,7 @@ import {
   type SharedSceneMotion,
 } from './components/animation/motionState';
 import { QualityReportSection } from './components/quality/QualityReportSection';
+import { BulkOrderSection } from './components/order/BulkOrderSection';
 
 function hasWebGLSupport(): boolean {
   if (typeof window === 'undefined') return true;
@@ -167,20 +168,11 @@ export function App() {
         </div>
       </section>
 
-      {/* Quality Report & Placeholder Sections */}
+      {/* Quality Report, Bulk Order & Placeholder Sections */}
       <main className="page-main">
         <QualityReportSection />
 
-        <section id="order" aria-labelledby="order-heading" className="placeholder-section">
-          <h2 id="order-heading" className="section-heading">
-            Bulk order
-          </h2>
-          <div className="card-elevated">
-            <p className="section-sub">
-              1 Litre case order enquiry form will appear here.
-            </p>
-          </div>
-        </section>
+        <BulkOrderSection />
 
         <section
           id="feedback"

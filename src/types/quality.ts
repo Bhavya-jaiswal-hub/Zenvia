@@ -29,8 +29,15 @@ export interface BusinessContactConfig {
   email: string;
 }
 
+export interface BottlesPerPackConfig {
+  pack1L: string;
+  pack500ml: string;
+  pack200ml: string;
+}
+
 export interface BusinessConfig {
   fssaiLicenceNumber: string;
   purificationSteps: PurificationStep[];
+  bottlesPerPack: BottlesPerPackConfig;
   contact: BusinessContactConfig;
 }

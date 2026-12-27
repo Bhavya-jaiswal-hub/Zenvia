@@ -68,8 +68,17 @@ export function getVisiblePurificationSteps(
   );
 }
 
-export function getWhatsAppContactHref(whatsappDigits: string): string | null {
+/**
+ * Build a WhatsApp click-to-chat URL when a valid (>=10 digits) WhatsApp number is configured.
+ */
+export function getWhatsAppContactHref(
+  whatsappDigits: string,
+  prefillText?: string,
+): string | null {
   const digits = whatsappDigits.replace(/\D/g, '');
   if (digits.length < 10) return null;
+  if (prefillText && prefillText.trim().length > 0) {
+    return `https://wa.me/${digits}?text=${encodeURIComponent(prefillText.trim())}`;
+  }
   return `https://wa.me/${digits}`;
 }

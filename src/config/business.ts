@@ -16,10 +16,17 @@ export const BUSINESS_CONFIG: BusinessConfig = {
   // ],
   purificationSteps: [],
 
-  // Verified customer contact channels (empty = fallback to #feedback)
+  // Confirmed bottle counts per pack (empty string "" = hidden in order form)
+  bottlesPerPack: {
+    pack1L: '12',
+    pack500ml: '24',
+    pack200ml: '36',
+  },
+
+  // Verified customer contact channels (empty = hidden / fallback)
   contact: {
     phone: '',
-    whatsapp: '', // Digits only with country code, e.g. "91XXXXXXXXXX"
+    whatsapp: '919389196981', // Digits only with country code
     email: '',
   },
 };
