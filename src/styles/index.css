@@ -838,6 +838,15 @@ body {
   color: var(--color-on-surface-variant);
 }
 
+.input-field:-webkit-autofill,
+.input-field:-webkit-autofill:hover,
+.input-field:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--color-on-surface);
+  caret-color: var(--color-on-surface);
+  box-shadow: 0 0 0 1000px var(--color-surface-container-lowest) inset;
+  transition: background-color 9999s ease-out 0s;
+}
+
 .input-field:focus {
   outline: none;
   border-color: var(--color-primary);
