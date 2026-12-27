@@ -82,3 +82,74 @@ export function getWhatsAppContactHref(
   }
   return `https://wa.me/${digits}`;
 }
+
+function parsePhoneNumber(
+  rawPhone: string,
+): { display: string; href: string } | null {
+  const trimmed = rawPhone.trim();
+  const digits = trimmed.replace(/\D/g, '');
+  let tenDigits: string | null = null;
+
+  if (digits.length === 10) {
+    tenDigits = digits;
+  } else if (digits.length === 11 && digits.startsWith('0')) {
+    tenDigits = digits.slice(1);
+  } else if (digits.length === 12 && digits.startsWith('91')) {
+    tenDigits = digits.slice(2);
+  }
+
+  if (tenDigits) {
+    return {
+      display: `+91 ${tenDigits}`,
+      href: `tel:+91${tenDigits}`,
+    };
+  }
+
+  if (trimmed.startsWith('+') && digits.length >= 7) {
+    return {
+      display: `+${digits}`,
+      href: `tel:+${digits}`,
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Format a configured Indian phone number as "+91 XXXXXXXXXX", or return null if empty/invalid.
+ */
+export function formatIndianPhoneDisplay(rawPhone: string): string | null {
+  return parsePhoneNumber(rawPhone)?.display ?? null;
+}
+
+/**
+ * Build a safe "tel:" URI for a configured phone number, or return null if empty/invalid.
+ */
+export function getTelHref(rawPhone: string): string | null {
+  return parsePhoneNumber(rawPhone)?.href ?? null;
+}
+
+/**
+ * Build a safe "mailto:" URI for a configured email address, or return null if empty/invalid.
+ */
+export function getMailtoHref(rawEmail: string): string | null {
+  const trimmed = rawEmail.trim();
+  if (!trimmed || /\s/.test(trimmed)) return null;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return null;
+  return `mailto:${trimmed}`;
+}
+
+/**
+ * Validate and return an external https:// URL, or null if empty/unsafe.
+ */
+export function getSafeExternalUrl(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}

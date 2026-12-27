@@ -24,9 +24,10 @@ export interface PurificationStep {
 }
 
 export interface BusinessContactConfig {
-  phone: string;
+  phones: string[];
   whatsapp: string;
   email: string;
+  instagram: string;
 }
 
 export interface BottlesPerPackConfig {
@@ -39,5 +40,7 @@ export interface BusinessConfig {
   fssaiLicenceNumber: string;
   purificationSteps: PurificationStep[];
   bottlesPerPack: BottlesPerPackConfig;
+  address: string;
+  recyclingNote: string;
   contact: BusinessContactConfig;
 }

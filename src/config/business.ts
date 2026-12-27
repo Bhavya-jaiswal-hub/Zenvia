@@ -23,10 +23,16 @@ export const BUSINESS_CONFIG: BusinessConfig = {
     pack200ml: '36',
   },
 
+  // Verified business location & packaging note (empty = hidden)
+  address: 'Kalindi Vihar, Agra 282006',
+  recyclingNote: 'PET 1 • 100% Recyclable • Crush bottle after use.',
+
   // Verified customer contact channels (empty = hidden / fallback)
   contact: {
-    phone: '',
+    phones: ['9027155729', '9389196891'],
     whatsapp: '919389196981', // Digits only with country code
-    email: '',
+    email: 'zenviadrinkingwater@gmail.com',
+    instagram:
+      'https://www.instagram.com/zenviadrinkingwater?utm_source=qr&jplx=aWhjMnNqbzNhZ2t1',
   },
 };

@@ -10,6 +10,7 @@ import { QualityReportSection } from './components/quality/QualityReportSection'
 import { BulkOrderSection } from './components/order/BulkOrderSection';
 import { FeedbackSection } from './components/feedback/FeedbackSection';
 import { DistributorSection } from './components/distributor/DistributorSection';
+import { FooterSection } from './components/footer/FooterSection';
 
 function hasWebGLSupport(): boolean {
   if (typeof window === 'undefined') return true;
@@ -180,6 +181,8 @@ export function App() {
 
         <DistributorSection />
       </main>
+
+      <FooterSection />
     </div>
   );
 }
