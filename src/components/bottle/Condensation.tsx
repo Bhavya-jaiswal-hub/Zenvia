@@ -163,6 +163,7 @@ export function Condensation({
     : SCENE_CONFIG.qualityPresets[qualityTier].condensationDroplets;
   const runnersRef = useRef<THREE.InstancedMesh>(null);
   const simTimeRef = useRef(0);
+  const hasPlacedRunnersRef = useRef(false);
 
   const {
     sheenGeo,
@@ -230,7 +231,10 @@ export function Condensation({
 
   useFrame((_, delta) => {
     if (!runnersRef.current || count === 0) return;
-    if (!motionRef?.current.isPaused && !reducedMotion) {
+    const isPaused = Boolean(motionRef?.current.isPaused || reducedMotion);
+    if (isPaused && hasPlacedRunnersRef.current) return;
+
+    if (!isPaused) {
       simTimeRef.current += Math.min(delta, 0.05);
     }
     const t = simTimeRef.current;
@@ -255,6 +259,7 @@ export function Condensation({
       runnersRef.current.setMatrixAt(i, dummy.matrix);
     }
     runnersRef.current.instanceMatrix.needsUpdate = true;
+    hasPlacedRunnersRef.current = true;
   });
 
   return (

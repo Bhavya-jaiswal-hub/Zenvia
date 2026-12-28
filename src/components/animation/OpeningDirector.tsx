@@ -29,6 +29,7 @@ interface OpeningDirectorProps {
   onProgressTick: (progress: number, timeSec: number) => void;
   ready?: boolean;
   autoPlay?: boolean;
+  paused?: boolean;
   motionRef?: React.MutableRefObject<SharedSceneMotion>;
   reducedMotion?: boolean;
 }
@@ -125,6 +126,7 @@ export function OpeningDirector({
   onProgressTick,
   ready = true,
   autoPlay = true,
+  paused = false,
   motionRef,
   reducedMotion = false,
 }: OpeningDirectorProps) {
@@ -138,6 +140,7 @@ export function OpeningDirector({
     reducedMotion ? 'COMPLETED' : 'INITIAL'
   );
   const hasAutoPlayedRef = useRef<boolean>(false);
+  const pausedByVisibilityRef = useRef<boolean>(false);
   const sizeRef = useRef(size);
   sizeRef.current = size;
 
@@ -562,17 +565,48 @@ export function OpeningDirector({
     hasAutoPlayedRef.current = true;
     cameraOwnedByAnimRef.current = true;
     if (motionRef) {
-      motionRef.current.isPaused = false;
-      motionRef.current.isTimelinePlaying = true;
+      motionRef.current.isPaused = paused;
+      motionRef.current.isTimelinePlaying = !paused;
       motionRef.current.isTimelineCompleted = false;
     }
-    onPlayingChange(true);
-    tlRef.current.play(0);
+    if (paused) {
+      pausedByVisibilityRef.current = true;
+      onPlayingChange(false);
+    } else {
+      onPlayingChange(true);
+      tlRef.current.play(0);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, autoPlay]);
 
+  // Pause/resume GSAP timeline and idle loop cleanly when hero goes offscreen or tab hides
+  useEffect(() => {
+    const tl = tlRef.current;
+    if (motionRef) {
+      motionRef.current.isPaused = paused;
+    }
+    if (!tl) return;
+
+    if (paused) {
+      if (tl.isActive()) {
+        pausedByVisibilityRef.current = true;
+        tl.pause();
+        if (motionRef) motionRef.current.isTimelinePlaying = false;
+        onPlayingChange(false);
+      }
+    } else if (pausedByVisibilityRef.current) {
+      pausedByVisibilityRef.current = false;
+      if (tl.progress() < 0.999) {
+        if (motionRef) motionRef.current.isTimelinePlaying = true;
+        onPlayingChange(true);
+        tl.play();
+      }
+    }
+  }, [paused, motionRef, onPlayingChange]);
+
   // Frame loop: responsive camera + post-intro idle bob/rotation + cursor parallax tilt
   useFrame((_, delta) => {
+    if (paused) return;
     const dt = Math.min(delta, 0.05);
     const m = motionRef?.current;
     const tl = tlRef.current;

@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { QualityTier, SCENE_CONFIG } from '../../config/sceneConfig';
@@ -329,13 +329,28 @@ export function SceneAtmosphere({
 
   const mistGroupRef = useRef<THREE.Group>(null);
 
-  useFrame((state) => {
-    const t = reducedMotion ? 0 : state.clock.elapsedTime;
-    const m = motionRef.current;
-
-    // Tune backdrop colors dynamically without recreating materials
+  useEffect(() => {
     haloMat.uniforms.uColorInner.value.set(isLight ? '#ffffff' : '#6dd4ff');
     haloMat.uniforms.uColorOuter.value.set(isLight ? '#cde3f5' : '#134f73');
+
+    for (let i = 0; i < mistMaterials.length; i++) {
+      mistMaterials[i].uniforms.uColor.value.set(isLight ? '#ffffff' : '#7bc9f0');
+    }
+
+    const rayOp = isLight ? 0.03 : SCENE_CONFIG.environment.rayOpacity;
+    for (let i = 0; i < rayMaterials.length; i++) {
+      rayMaterials[i].uniforms.uOpacity.value = rayOp;
+    }
+
+    particleMat.uniforms.uColor.value.set(isLight ? '#6ba9d6' : '#bceaff');
+    particleMat.uniforms.uGlobalOpacity.value = isLight ? 0.32 : 0.72;
+  }, [haloMat, isLight, mistMaterials, particleMat, rayMaterials]);
+
+  useFrame((state) => {
+    const m = motionRef.current;
+    if (reducedMotion || m.isPaused) return;
+    const t = state.clock.elapsedTime;
+
     haloMat.uniforms.uIntensity.value = isLight
       ? 0.45
       : SCENE_CONFIG.environment.haloIntensity + m.scrollProgress * 0.12;
@@ -343,7 +358,6 @@ export function SceneAtmosphere({
     for (let i = 0; i < mistMaterials.length; i++) {
       const mat = mistMaterials[i];
       mat.uniforms.uTime.value = t * (0.9 + i * 0.25);
-      mat.uniforms.uColor.value.set(isLight ? '#ffffff' : '#7bc9f0');
       const baseOp =
         i === 2
           ? SCENE_CONFIG.environment.mistOpacity * (0.55 + m.introMistDensity * 1.15)
@@ -353,15 +367,10 @@ export function SceneAtmosphere({
 
     for (let i = 0; i < rayMaterials.length; i++) {
       rayMaterials[i].uniforms.uTime.value = t;
-      rayMaterials[i].uniforms.uOpacity.value = isLight
-        ? 0.03
-        : SCENE_CONFIG.environment.rayOpacity;
     }
 
     particleMat.uniforms.uTime.value = t;
     particleMat.uniforms.uScroll.value = m.scrollProgress;
-    particleMat.uniforms.uColor.value.set(isLight ? '#6ba9d6' : '#bceaff');
-    particleMat.uniforms.uGlobalOpacity.value = isLight ? 0.32 : 0.72;
   });
 
   return (

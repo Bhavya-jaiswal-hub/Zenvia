@@ -163,6 +163,7 @@ export function BottleBody({
   const prevRotRef = useRef(0);
   const smoothSloshRef = useRef(0.008);
   const simTimeRef = useRef(0);
+  const hasPlacedBubblesRef = useRef(false);
 
   const {
     bodyGeo,
@@ -284,9 +285,12 @@ export function BottleBody({
   }, [bubbleCount]);
 
   useFrame((_, delta) => {
-    const dt = Math.min(delta, 0.05);
     const m = motionRef?.current;
-    if (!m?.isPaused && !reducedMotion) {
+    const isPaused = Boolean(m?.isPaused || reducedMotion);
+    if (isPaused && hasPlacedBubblesRef.current) return;
+
+    const dt = Math.min(delta, 0.05);
+    if (!isPaused) {
       simTimeRef.current += dt;
     }
     const t = simTimeRef.current;
@@ -338,34 +342,38 @@ export function BottleBody({
         bubblesRef.current.setMatrixAt(i, dummy.matrix);
       }
       bubblesRef.current.instanceMatrix.needsUpdate = true;
+      hasPlacedBubblesRef.current = true;
     }
   });
 
   const petCfg = SCENE_CONFIG.materials.pet;
+  const useTransmission = qualityTier !== 'low';
 
   return (
     <group name="bottle-body-group">
       {/* Clear Transparent PET Plastic Body & Neck */}
       <mesh name="pet-bottle-body" geometry={bodyGeo}>
         <meshPhysicalMaterial
-          color="#ffffff"
-          transmission={petCfg.transmission}
-          opacity={1}
+          key={useTransmission ? 'pet-trans' : 'pet-clear'}
+          color={useTransmission ? '#ffffff' : '#e6f5ff'}
+          transmission={useTransmission ? petCfg.transmission : 0}
+          opacity={useTransmission ? 1 : 0.28}
           transparent
           ior={petCfg.ior}
-          thickness={petCfg.thickness}
+          thickness={useTransmission ? petCfg.thickness : 0}
           roughness={petCfg.roughness}
           metalness={0.0}
-          reflectivity={petCfg.reflectivity}
+          reflectivity={useTransmission ? petCfg.reflectivity : 0.92}
           clearcoat={petCfg.clearcoat}
           clearcoatRoughness={petCfg.clearcoatRoughness}
-          iridescence={0.05}
+          iridescence={useTransmission ? 0.05 : 0}
           iridescenceIOR={1.3}
           specularIntensity={1.0}
           specularColor="#ffffff"
           attenuationColor={petCfg.attenuationColor}
           attenuationDistance={petCfg.attenuationDistance}
           envMapIntensity={petCfg.envMapIntensity}
+          depthWrite={useTransmission}
           side={THREE.FrontSide}
         />
       </mesh>

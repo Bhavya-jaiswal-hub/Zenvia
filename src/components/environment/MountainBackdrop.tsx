@@ -26,6 +26,7 @@ export const MountainBackdrop = forwardRef<MountainBackdropHandle, MountainBackd
     const layerRefs = useRef<(HTMLDivElement | null)[]>([null, null, null, null]);
     const wordmarkRef = useRef<HTMLDivElement>(null);
     const glowRef = useRef<HTMLDivElement>(null);
+    const lastParallaxRef = useRef({ px: NaN, py: NaN, rot: NaN, sc: NaN });
 
     useImperativeHandle(
       ref,
@@ -33,13 +34,26 @@ export const MountainBackdrop = forwardRef<MountainBackdropHandle, MountainBackd
         updateParallax: (pointerX, pointerY, bottleRotY, scrollProgress) => {
           if (reducedMotion) return;
 
+          const rotNorm = Math.sin(bottleRotY * 0.5);
+          const last = lastParallaxRef.current;
+          if (
+            Math.abs(pointerX - last.px) < 0.0008 &&
+            Math.abs(pointerY - last.py) < 0.0008 &&
+            Math.abs(rotNorm - last.rot) < 0.0008 &&
+            Math.abs(scrollProgress - last.sc) < 0.0008
+          ) {
+            return;
+          }
+          last.px = pointerX;
+          last.py = pointerY;
+          last.rot = rotNorm;
+          last.sc = scrollProgress;
+
           const {
             mountainParallaxMouse,
             mountainParallaxRot,
             mountainParallaxScroll,
           } = SCENE_CONFIG.environment;
-
-          const rotNorm = Math.sin(bottleRotY * 0.5);
 
           for (let i = 0; i < 4; i++) {
             const el = layerRefs.current[i];

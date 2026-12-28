@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { ContactShadows, MeshReflectorMaterial } from '@react-three/drei';
 import * as THREE from 'three';
@@ -127,10 +127,7 @@ export function StudioFloor({
     []
   );
 
-  useFrame((state) => {
-    const t = reducedMotion ? 0 : state.clock.elapsedTime * SCENE_CONFIG.environment.causticsSpeed;
-    causticsMat.uniforms.uTime.value = t;
-    causticsMat.uniforms.uRipple.value = motionRef.current.floorRippleProgress;
+  useEffect(() => {
     causticsMat.uniforms.uColor.value.set(isLight ? '#3ba7e0' : '#63cbff');
     causticsMat.uniforms.uOpacity.value = isLight
       ? 0.18
@@ -140,6 +137,13 @@ export function StudioFloor({
     fallbackFloorMat.uniforms.uColorEdge.value.set(isLight ? '#edf3f9' : '#071222');
     fallbackFloorMat.uniforms.uReflectTint.value.set(isLight ? '#89bee3' : '#47b6ec');
     fallbackFloorMat.uniforms.uAlpha.value = isLight ? 0.35 : 0.66;
+  }, [causticsMat, fallbackFloorMat, isLight]);
+
+  useFrame((state) => {
+    if (reducedMotion || motionRef.current.isPaused) return;
+    const t = state.clock.elapsedTime * SCENE_CONFIG.environment.causticsSpeed;
+    causticsMat.uniforms.uTime.value = t;
+    causticsMat.uniforms.uRipple.value = motionRef.current.floorRippleProgress;
   });
 
   const shadowColor = isLight ? '#5e738a' : '#020812';

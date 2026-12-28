@@ -56,6 +56,10 @@ export function App() {
   const [phase, setPhase] = useState<AnimationPhase>('INITIAL');
   const [is3dReady, setIs3dReady] = useState(false);
   const [threeFailed, setThreeFailed] = useState(false);
+  const [isHeroInView, setIsHeroInView] = useState(true);
+  const [isTabHidden, setIsTabHidden] = useState(() =>
+    typeof document !== 'undefined' ? document.hidden : false,
+  );
   const [webglOk] = useState(() => hasWebGLSupport());
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
     typeof window !== 'undefined'
@@ -65,6 +69,7 @@ export function App() {
   const [selectedPackRequest, setSelectedPackRequest] =
     useState<SelectedPackRequest | null>(null);
   const selectionNonceRef = useRef(0);
+  const heroSlotRef = useRef<HTMLDivElement | null>(null);
 
   const motionRef = useRef<SharedSceneMotion>(createInitialMotionState());
   const controllerRef = useRef<OpeningController | null>(null);
@@ -75,6 +80,28 @@ export function App() {
     onChange();
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    const onVisibility = () => setIsTabHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  useEffect(() => {
+    const el = heroSlotRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) {
+          setIsHeroInView(entry.isIntersecting);
+        }
+      },
+      { rootMargin: '120px 0px', threshold: 0.01 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
   const handleProgressTick = useCallback((_progress: number) => {
@@ -113,6 +140,7 @@ export function App() {
 
   const shouldMount3d = webglOk && !prefersReducedMotion && !threeFailed;
   const show3dActive = shouldMount3d && is3dReady;
+  const isHeroActive = isHeroInView && !isTabHidden;
   const isCompleted = phase === 'COMPLETED';
 
   return (
@@ -142,7 +170,7 @@ export function App() {
           ZENVIA Packaged Drinking Water
         </h1>
 
-        <div className="hero-bottle-slot">
+        <div ref={heroSlotRef} className="hero-bottle-slot">
           {!shouldMount3d && (
             <MountainBackdrop backdrop="dark" reducedMotion={true} />
           )}
@@ -153,6 +181,7 @@ export function App() {
                 backdrop="dark"
                 showBackdrop={true}
                 isCanvasVisible={is3dReady}
+                isActive={isHeroActive}
                 externalMotionRef={motionRef}
                 controllerRef={controllerRef}
                 onPhaseChange={handlePhaseChange}

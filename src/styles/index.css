@@ -344,6 +344,7 @@ body {
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  contain: layout paint;
 }
 
 .hero-poster {
@@ -672,6 +673,7 @@ body {
   border-radius: var(--radius-lg);
   padding: var(--space-gutter-md);
   box-shadow: var(--shadow-card-glow);
+  contain: layout style;
 }
 
 /* 2. Quality Report Section (Stitch Dark Theme) */
@@ -845,8 +847,7 @@ body {
   font-family: var(--font-body);
   font-size: var(--text-body-lg-size);
   line-height: var(--text-body-lg-lh);
-  transition: border-color var(--duration-state-change) var(--ease-state-change),
-    box-shadow var(--duration-state-change) var(--ease-state-change);
+  transition: border-color var(--duration-state-change) var(--ease-state-change);
 }
 
 .input-field-with-icon {

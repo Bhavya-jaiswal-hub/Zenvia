@@ -39,7 +39,7 @@ export const SCENE_CONFIG = {
       shadowMapSize: 256,
     },
     medium: {
-      dprMax: 1.35,
+      dprMax: 1.2,
       enableReflector: false,
       reflectorResolution: 256,
       enableCaustics: true,
@@ -58,7 +58,7 @@ export const SCENE_CONFIG = {
       shadowMapSize: 256,
     },
     low: {
-      dprMax: 1.1,
+      dprMax: 1.0,
       enableReflector: false,
       reflectorResolution: 128,
       enableCaustics: false,

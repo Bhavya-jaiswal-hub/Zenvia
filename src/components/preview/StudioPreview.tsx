@@ -62,6 +62,7 @@ export interface StudioPreviewProps {
   backdrop?: StudioBackdrop;
   showBackdrop?: boolean;
   isCanvasVisible?: boolean;
+  isActive?: boolean;
   qualityOverride?: QualityTier | 'auto';
   onQualityResolved?: (tier: QualityTier) => void;
   externalMotionRef?: React.MutableRefObject<SharedSceneMotion>;
@@ -195,6 +196,7 @@ function SceneRig({
   presetTrigger = 0,
   backdrop = 'dark',
   showBackdrop = true,
+  isActive = true,
   qualityTier,
   reducedMotion,
   scrollActive = false,
@@ -275,6 +277,7 @@ function SceneRig({
 
   useFrame((_, delta) => {
     const m = motionRef.current;
+    if (!isActive || m.isPaused) return;
     const lerpFactor = Math.min(1, delta * 5.5);
     smoothPointerRef.current.x += (m.pointerX - smoothPointerRef.current.x) * lerpFactor;
     smoothPointerRef.current.y += (m.pointerY - smoothPointerRef.current.y) * lerpFactor;
@@ -336,6 +339,7 @@ function SceneRig({
         onPlayingChange={onPlayingChange}
         onProgressTick={onProgressTick}
         ready={bottleReady}
+        paused={!isActive}
         motionRef={motionRef}
         reducedMotion={reducedMotion}
       />
@@ -371,6 +375,7 @@ export function StudioPreview({
   backdrop = 'dark',
   showBackdrop = true,
   isCanvasVisible = true,
+  isActive = true,
   qualityOverride = 'auto',
   onQualityResolved,
   externalMotionRef,
@@ -409,6 +414,7 @@ export function StudioPreview({
   }, []);
 
   useEffect(() => {
+    if (!isActive || isTouchDevice) return;
     const onPointerMove = (e: PointerEvent) => {
       const nx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
       const ny = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
@@ -417,9 +423,10 @@ export function StudioPreview({
     };
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     return () => window.removeEventListener('pointermove', onPointerMove);
-  }, []);
+  }, [isActive, isTouchDevice, motionRef]);
 
   const dprMax = SCENE_CONFIG.qualityPresets[activeTier].dprMax;
+  const frameloopMode = !isCanvasVisible || isActive ? 'always' : 'demand';
 
   return (
     <div className="stage-shell">
@@ -433,6 +440,7 @@ export function StudioPreview({
 
       <Canvas
         className={`hero-canvas ${isCanvasVisible ? 'is-visible' : ''}`}
+        frameloop={frameloopMode}
         dpr={[1, dprMax]}
         camera={{ position: [0, 0.12, 5.56], fov: 32, near: 0.1, far: 60 }}
         style={{ touchAction: isTouchDevice ? 'pan-y' : 'none' }}
@@ -460,8 +468,10 @@ export function StudioPreview({
         }}
       >
         <PerformanceMonitor
+          flipflops={2}
+          bounds={(hz) => [Math.min(45, hz * 0.75), hz]}
           onDecline={() => {
-            if (qualityOverride !== 'auto') return;
+            if (qualityOverride !== 'auto' || !isActive) return;
             setAdaptiveTier((prev) =>
               prev === 'high' ? 'medium' : prev === 'medium' ? 'low' : 'low'
             );
@@ -472,6 +482,7 @@ export function StudioPreview({
           presetTrigger={presetTrigger}
           backdrop={backdrop}
           showBackdrop={showBackdrop}
+          isActive={isActive}
           qualityTier={activeTier}
           reducedMotion={capabilities.prefersReducedMotion}
           scrollActive={scrollActive}
