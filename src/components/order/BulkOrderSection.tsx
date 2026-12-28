@@ -1,4 +1,4 @@
-import { type FormEvent, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { BUSINESS_CONFIG } from '../../config/business';
 import type {
   BulkOrderFormValues,
@@ -21,7 +21,16 @@ import {
   useFormSubmission,
 } from '../forms/FormPrimitives';
 
-type PackFieldKey = 'pack1L' | 'pack500ml' | 'pack200ml';
+export type PackFieldKey = 'pack1L' | 'pack500ml' | 'pack200ml';
+
+export interface SelectedPackRequest {
+  key: PackFieldKey;
+  nonce: number;
+}
+
+interface BulkOrderSectionProps {
+  selectedPackRequest?: SelectedPackRequest | null;
+}
 
 interface PackSpec {
   key: PackFieldKey;
@@ -106,10 +115,21 @@ function buildWhatsAppOrderSummary(summary: BulkOrderSummary): string {
   return lines.join('\n');
 }
 
-export function BulkOrderSection() {
+export function BulkOrderSection({ selectedPackRequest }: BulkOrderSectionProps) {
   const [values, setValues] = useState<BulkOrderFormValues>(createInitialValues);
   const [submittedSummary, setSubmittedSummary] = useState<BulkOrderSummary | null>(null);
+  const [highlightedPack, setHighlightedPack] = useState<PackFieldKey | null>(null);
   const cardTopRef = useRef<HTMLElement | null>(null);
+  const packItemRefs = useRef<Record<PackFieldKey, HTMLDivElement | null>>({
+    pack1L: null,
+    pack500ml: null,
+    pack200ml: null,
+  });
+  const packInputRefs = useRef<Record<PackFieldKey, HTMLInputElement | null>>({
+    pack1L: null,
+    pack500ml: null,
+    pack200ml: null,
+  });
   const todayIST = useMemo(() => getTodayISTDate(), []);
 
   const {
@@ -125,6 +145,44 @@ export function BulkOrderSection() {
     submit,
     resetSubmission,
   } = useFormSubmission();
+
+  useEffect(() => {
+    if (!selectedPackRequest) return;
+    const { key } = selectedPackRequest;
+
+    setSubmittedSummary(null);
+    resetSubmission();
+    setValues((prev) => ({
+      ...prev,
+      [key]: '1',
+    }));
+    clearFieldError(key);
+    clearFieldError('packs');
+    setHighlightedPack(key);
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const rafId = window.requestAnimationFrame(() => {
+      const targetRow = packItemRefs.current[key];
+      const targetInput = packInputRefs.current[key];
+      targetRow?.scrollIntoView({
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        block: 'center',
+      });
+      targetInput?.focus({ preventScroll: true });
+    });
+
+    const timerId = window.setTimeout(() => {
+      setHighlightedPack((current) => (current === key ? null : current));
+    }, 2400);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
+  }, [selectedPackRequest, clearFieldError, resetSubmission]);
 
   const outsideAgra = isOutsideAgra(values.city);
 
@@ -419,13 +477,24 @@ export function BulkOrderSection() {
                     pack.bottlesPerPack,
                   );
 
+                  const isHighlighted = highlightedPack === pack.key;
+
                   return (
-                    <div key={pack.key} className="order-pack-item">
+                    <div
+                      key={pack.key}
+                      ref={(el) => {
+                        packItemRefs.current[pack.key] = el;
+                      }}
+                      className={`order-pack-item ${isHighlighted ? 'is-highlighted' : ''}`}
+                    >
                       <div className="order-pack-row">
                         <label htmlFor={pack.id} className="order-pack-label">
                           {displayLabel}
                         </label>
                         <input
+                          ref={(el) => {
+                            packInputRefs.current[pack.key] = el;
+                          }}
                           id={pack.id}
                           name={pack.key}
                           type="number"

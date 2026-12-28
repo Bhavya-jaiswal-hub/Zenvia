@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useProgress } from '@react-three/drei';
+import { Component, type ErrorInfo, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { StudioPreview } from './components/preview/StudioPreview';
 import type { AnimationPhase, OpeningController } from './components/animation/types';
 import {
   createInitialMotionState,
   type SharedSceneMotion,
 } from './components/animation/motionState';
+import { MountainBackdrop } from './components/environment/MountainBackdrop';
+import { ProductsSection, type ProductPackKey } from './components/products/ProductsSection';
 import { QualityReportSection } from './components/quality/QualityReportSection';
-import { BulkOrderSection } from './components/order/BulkOrderSection';
+import { BulkOrderSection, type SelectedPackRequest } from './components/order/BulkOrderSection';
 import { FeedbackSection } from './components/feedback/FeedbackSection';
 import { DistributorSection } from './components/distributor/DistributorSection';
 import { FooterSection } from './components/footer/FooterSection';
@@ -25,19 +26,55 @@ function hasWebGLSupport(): boolean {
   }
 }
 
+interface SceneErrorBoundaryProps {
+  onError: () => void;
+  children: ReactNode;
+}
+
+interface SceneErrorBoundaryState {
+  hasError: boolean;
+}
+
+class SceneErrorBoundary extends Component<SceneErrorBoundaryProps, SceneErrorBoundaryState> {
+  state: SceneErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): SceneErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidCatch(_error: Error, _info: ErrorInfo) {
+    this.props.onError();
+  }
+
+  render() {
+    if (this.state.hasError) return null;
+    return this.props.children;
+  }
+}
+
 export function App() {
   const [phase, setPhase] = useState<AnimationPhase>('INITIAL');
-  const [isReady, setIsReady] = useState(false);
+  const [is3dReady, setIs3dReady] = useState(false);
+  const [threeFailed, setThreeFailed] = useState(false);
   const [webglOk] = useState(() => hasWebGLSupport());
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false,
+  );
+  const [selectedPackRequest, setSelectedPackRequest] =
+    useState<SelectedPackRequest | null>(null);
+  const selectionNonceRef = useRef(0);
 
-  const { progress: assetProgress } = useProgress();
   const motionRef = useRef<SharedSceneMotion>(createInitialMotionState());
   const controllerRef = useRef<OpeningController | null>(null);
 
-  // Safety fallback: never keep loader stuck if browser suspends fast
   useEffect(() => {
-    const timer = window.setTimeout(() => setIsReady(true), 2500);
-    return () => window.clearTimeout(timer);
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = () => setPrefersReducedMotion(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
   }, []);
 
   const handleProgressTick = useCallback((_progress: number) => {
@@ -53,7 +90,12 @@ export function App() {
   }, []);
 
   const handleBottleReady = useCallback(() => {
-    setIsReady(true);
+    setIs3dReady(true);
+  }, []);
+
+  const handleThreeError = useCallback(() => {
+    setThreeFailed(true);
+    setIs3dReady(false);
   }, []);
 
   const handleCornerControl = () => {
@@ -64,33 +106,29 @@ export function App() {
     }
   };
 
-  const loaderPct = isReady ? 100 : Math.max(18, Math.round(assetProgress));
+  const handleSelectProductPack = useCallback((key: ProductPackKey) => {
+    selectionNonceRef.current += 1;
+    setSelectedPackRequest({ key, nonce: selectionNonceRef.current });
+  }, []);
+
+  const shouldMount3d = webglOk && !prefersReducedMotion && !threeFailed;
+  const show3dActive = shouldMount3d && is3dReady;
   const isCompleted = phase === 'COMPLETED';
 
   return (
     <div className="app-shell">
-      {/* Branded Light Preloader */}
-      <div className={`zenvia-loader ${isReady ? 'is-hidden' : ''}`} aria-hidden={isReady}>
-        <div className="loader-card">
-          <img src="/zenvia-badge.png" alt="ZENVIA" className="loader-emblem" />
-          <div className="loader-brand">ZENVIA</div>
-          <div className="loader-tag">PACKAGED DRINKING WATER • 1 LITRE</div>
-          <div
-            className="loader-bar"
-            role="progressbar"
-            aria-valuenow={loaderPct}
-            aria-valuemin={0}
-            aria-valuemax={100}
-          >
-            <div className="loader-bar-fill" style={{ width: `${loaderPct}%` }} />
-          </div>
-        </div>
-      </div>
-
       {/* Top Sticky Header */}
       <header className="site-header">
         <a href="#top" className="header-brand">
-          <img src="/zenvia-badge.png" alt="ZENVIA" className="header-badge" />
+          <img
+            src="/zenvia-badge.png"
+            alt="ZENVIA"
+            width={32}
+            height={32}
+            loading="lazy"
+            decoding="async"
+            className="header-badge"
+          />
           <span className="header-wordmark-group">
             <span className="header-title">ZENVIA</span>
             <span className="header-sub">1 Litre</span>
@@ -105,42 +143,53 @@ export function App() {
         </h1>
 
         <div className="hero-bottle-slot">
-          {webglOk ? (
-            <>
+          {!shouldMount3d && (
+            <MountainBackdrop backdrop="dark" reducedMotion={true} />
+          )}
+
+          {shouldMount3d && (
+            <SceneErrorBoundary onError={handleThreeError}>
               <StudioPreview
                 backdrop="dark"
                 showBackdrop={true}
+                isCanvasVisible={is3dReady}
                 externalMotionRef={motionRef}
                 controllerRef={controllerRef}
                 onPhaseChange={handlePhaseChange}
                 onPlayingChange={handlePlayingChange}
                 onProgressTick={handleProgressTick}
                 onBottleReady={handleBottleReady}
+                onCanvasError={handleThreeError}
               />
-              <button
-                type="button"
-                className="bottle-corner-btn"
-                onClick={handleCornerControl}
-                aria-label={isCompleted ? 'Replay bottle animation' : 'Skip intro animation'}
-              >
-                <span className="material-symbols-outlined bottle-corner-icon" aria-hidden="true">
-                  {isCompleted ? 'replay' : 'skip_next'}
-                </span>
-                <span>{isCompleted ? 'Replay' : 'Skip'}</span>
-              </button>
-            </>
-          ) : (
-            <div className="hero-fallback">
-              <img
-                src="/zenvia-badge.png"
-                alt="ZENVIA 1 Litre Packaged Drinking Water"
-                className="hero-fallback-logo"
-              />
-              <p className="hero-fallback-title">1 Litre Packaged Drinking Water</p>
-              <p className="hero-fallback-note">
-                Interactive 3D view requires WebGL. Use the quick actions below.
-              </p>
-            </div>
+            </SceneErrorBoundary>
+          )}
+
+          <img
+            src="/images/products/zenvia-1l-160.webp"
+            srcSet="/images/products/zenvia-1l-160.webp 160w, /images/products/zenvia-1l-300.webp 300w"
+            sizes="92px"
+            width={160}
+            height={515}
+            fetchPriority="high"
+            loading="eager"
+            decoding="async"
+            alt="ZENVIA 1 Litre packaged drinking water bottle with blue ribbed cap and mountain label"
+            aria-hidden={show3dActive}
+            className={`hero-poster ${show3dActive ? 'is-faded' : ''}`}
+          />
+
+          {show3dActive && (
+            <button
+              type="button"
+              className="bottle-corner-btn"
+              onClick={handleCornerControl}
+              aria-label={isCompleted ? 'Replay bottle animation' : 'Skip intro animation'}
+            >
+              <span className="material-symbols-outlined bottle-corner-icon" aria-hidden="true">
+                {isCompleted ? 'replay' : 'skip_next'}
+              </span>
+              <span>{isCompleted ? 'Replay' : 'Skip'}</span>
+            </button>
           )}
         </div>
 
@@ -171,11 +220,13 @@ export function App() {
         </div>
       </section>
 
-      {/* Quality Report, Bulk Order, Feedback & Distributor Sections */}
+      {/* Our Products, Quality Report, Bulk Order, Feedback & Distributor Sections */}
       <main className="page-main">
+        <ProductsSection onSelectPack={handleSelectProductPack} />
+
         <QualityReportSection />
 
-        <BulkOrderSection />
+        <BulkOrderSection selectedPackRequest={selectedPackRequest} />
 
         <FeedbackSection />
 

@@ -61,6 +61,7 @@ export interface StudioPreviewProps {
   presetTrigger?: number;
   backdrop?: StudioBackdrop;
   showBackdrop?: boolean;
+  isCanvasVisible?: boolean;
   qualityOverride?: QualityTier | 'auto';
   onQualityResolved?: (tier: QualityTier) => void;
   externalMotionRef?: React.MutableRefObject<SharedSceneMotion>;
@@ -70,6 +71,7 @@ export interface StudioPreviewProps {
   onPlayingChange: (playing: boolean) => void;
   onProgressTick: (progress: number, timeSec: number) => void;
   onBottleReady?: () => void;
+  onCanvasError?: () => void;
 }
 
 function StudioLighting({
@@ -368,6 +370,7 @@ export function StudioPreview({
   presetTrigger = 0,
   backdrop = 'dark',
   showBackdrop = true,
+  isCanvasVisible = true,
   qualityOverride = 'auto',
   onQualityResolved,
   externalMotionRef,
@@ -377,6 +380,7 @@ export function StudioPreview({
   onPlayingChange,
   onProgressTick,
   onBottleReady,
+  onCanvasError,
 }: StudioPreviewProps) {
   const [capabilities] = useState(() => detectQualityTier());
   const [adaptiveTier, setAdaptiveTier] = useState<QualityTier>(capabilities.tier);
@@ -428,9 +432,25 @@ export function StudioPreview({
       )}
 
       <Canvas
+        className={`hero-canvas ${isCanvasVisible ? 'is-visible' : ''}`}
         dpr={[1, dprMax]}
         camera={{ position: [0, 0.12, 5.56], fov: 32, near: 0.1, far: 60 }}
         style={{ touchAction: isTouchDevice ? 'pan-y' : 'none' }}
+        onCreated={({ gl }) => {
+          const ctx = gl.getContext();
+          if (!ctx) {
+            onCanvasError?.();
+            return;
+          }
+          gl.domElement.addEventListener(
+            'webglcontextlost',
+            (e) => {
+              e.preventDefault();
+              onCanvasError?.();
+            },
+            { once: true }
+          );
+        }}
         gl={{
           alpha: true,
           antialias: true,

@@ -343,6 +343,24 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
+}
+
+.hero-poster {
+  position: absolute;
+  z-index: 3;
+  height: 88%;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 420ms var(--ease-surface-exit);
+  filter: drop-shadow(0 18px 28px rgba(2, 13, 24, 0.55));
+}
+
+.hero-poster.is-faded {
+  opacity: 0;
 }
 
 .stage-shell {
@@ -359,6 +377,15 @@ body {
   display: block;
   width: 100%;
   height: 100%;
+}
+
+.stage-shell canvas.hero-canvas {
+  opacity: 0;
+  transition: opacity 420ms var(--ease-surface-enter);
+}
+
+.stage-shell canvas.hero-canvas.is-visible {
+  opacity: 1;
 }
 
 /* Layered Mountain Silhouettes, Radial Glow & Atmospheric Wordmark (restored from main) */
@@ -1162,6 +1189,16 @@ body {
   border-radius: var(--radius-md);
   background-color: var(--color-surface-container-low);
   border: 1px solid var(--color-outline-variant);
+  scroll-margin-top: 88px;
+  transition: border-color var(--duration-surface-enter) var(--ease-surface-enter),
+    background-color var(--duration-surface-enter) var(--ease-surface-enter),
+    box-shadow var(--duration-surface-enter) var(--ease-surface-enter);
+}
+
+.order-pack-item.is-highlighted {
+  border-color: var(--color-primary);
+  background-color: var(--color-surface-container-high);
+  box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.35), var(--shadow-card-glow);
 }
 
 .order-pack-row {
@@ -1553,6 +1590,146 @@ body {
   gap: var(--space-gutter-xs);
 }
 
+/* Our Products Section (Lineup Banner + 3 Side-by-Side Bottle Cards) */
+.products-section {
+  scroll-margin-top: 80px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-gutter-md);
+}
+
+.products-lineup-wrap {
+  position: relative;
+  margin-inline: calc(var(--space-page-margin) * -1);
+  width: calc(100% + var(--space-page-margin) * 2);
+  background-color: var(--color-surface);
+  overflow: hidden;
+}
+
+.products-lineup-wrap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, var(--color-surface) 0%, rgba(4, 21, 36, 0) 14%, rgba(4, 21, 36, 0) 86%, var(--color-surface) 100%),
+    linear-gradient(90deg, var(--color-surface) 0%, rgba(4, 21, 36, 0) 16%, rgba(4, 21, 36, 0) 84%, var(--color-surface) 100%);
+}
+
+.products-lineup-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  -webkit-mask-image: radial-gradient(ellipse 88% 84% at 50% 50%, #000 62%, transparent 100%);
+  mask-image: radial-gradient(ellipse 88% 84% at 50% 50%, #000 62%, transparent 100%);
+}
+
+.products-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-gutter-sm);
+}
+
+.product-card {
+  padding: 12px var(--space-gutter-sm);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-gutter-sm);
+  text-align: center;
+  min-width: 0;
+}
+
+.reveal-up {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 420ms var(--ease-surface-enter),
+    transform 420ms var(--ease-surface-enter),
+    border-color var(--duration-state-change) var(--ease-state-change);
+}
+
+.reveal-up.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .product-card.reveal-up.is-visible:hover {
+    transform: translateY(-4px);
+    border-color: var(--color-outline);
+  }
+}
+
+.product-bottle-stage {
+  width: 100%;
+  height: 148px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.product-bottle-img {
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.product-bottle-img.is-size-1l {
+  height: 100%;
+}
+
+.product-bottle-img.is-size-500ml {
+  height: 75%;
+}
+
+.product-bottle-img.is-size-200ml {
+  height: 55%;
+}
+
+.product-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  width: 100%;
+  flex: 1;
+}
+
+.product-card-size {
+  font-family: var(--font-title);
+  font-size: var(--text-title-md-size);
+  line-height: var(--text-title-md-lh);
+  font-weight: 700;
+  color: var(--color-on-surface);
+  white-space: nowrap;
+}
+
+.product-card-pack {
+  font-family: var(--font-label);
+  font-size: var(--text-label-sm-size);
+  line-height: var(--text-label-sm-lh);
+  color: var(--color-on-surface-variant);
+}
+
+.product-order-btn {
+  padding: 10px 8px;
+  border: none;
+  cursor: pointer;
+  font-size: var(--text-label-md-size);
+  line-height: var(--text-label-md-lh);
+}
+
+@media (min-width: 390px) {
+  .product-card {
+    padding: 14px 10px;
+  }
+
+  .product-bottle-stage {
+    height: 160px;
+  }
+}
+
 @keyframes surface-enter {
   from {
     opacity: 0;
@@ -1569,8 +1746,15 @@ body {
     scroll-behavior: auto;
   }
 
+  .reveal-up {
+    opacity: 1;
+    transform: none;
+  }
+
   .zenvia-loader,
   .loader-bar-fill,
+  .hero-poster,
+  .stage-shell canvas.hero-canvas,
   .bottle-corner-btn,
   .btn-primary,
   .btn-secondary,
@@ -1578,6 +1762,9 @@ body {
   .alert-box,
   .star-btn,
   .feedback-issue-fields,
+  .order-pack-item,
+  .product-card,
+  .reveal-up,
   .footer-pill,
   .footer-privacy-panel {
     transition: none;
